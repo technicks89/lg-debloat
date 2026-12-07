@@ -84,6 +84,15 @@ BLOCK_DIRS = {
     "/var/preferences/com.webos.applicationManager/blockedSystemAppList": "blocked_system_applist",
 }
 PRELOAD_FILE = "/var/preferences/webos-preload-manager-conf.json"
+# Homebrew Channel 0.8.0+ also sets this LG setting to the opposite of
+# blockUpdates, so its original value is recorded and restored separately.
+LG_UPDATE_SETTING = ("support", "softwareUpdateEnable")
+# Recognized stock filters that may precede the custom Home filter. webOS 5
+# firmware can insert handleHotelmode before handleAccessibility.
+HOME_CHAIN_PREFIXES = (
+    ["handleScreenSaver", "handleAccessibility"],
+    ["handleScreenSaver", "handleHotelmode", "handleAccessibility"],
+)
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
 
@@ -151,8 +160,8 @@ class SSH:
         self.options = [
             "-o",
             "BatchMode=yes",
-            "-p",
-            "22",
+            # No -p: it would override a Port set for an SSH alias. Without
+            # one, OpenSSH uses the alias's Port or the default, 22.
             "-o",
             "StrictHostKeyChecking=yes",
             "-o",
@@ -568,10 +577,11 @@ def plan_home(device, apps):
         raise Failure(
             "Existing custom Home key routing found; use its original rollback before installing"
         )
-    if [entry["handler"] for entry in chain[:2]] != [
-        "handleScreenSaver",
-        "handleAccessibility",
-    ]:
+    handlers = [entry["handler"] for entry in chain]
+    prefix = next(
+        (len(p) for p in HOME_CHAIN_PREFIXES if handlers[: len(p)] == p), None
+    )
+    if prefix is None:
         raise Failure("Unfamiliar Home key filter order; no changes made")
     if device.remote.read_home_filter() is not None:
         raise Failure(
@@ -607,7 +617,7 @@ def plan_home(device, apps):
         dict(
             kind="home-routing",
             before=chain,
-            after=chain[:2] + [entry] + chain[2:],
+            after=chain[:prefix] + [entry] + chain[prefix:],
             label="Route short Home press to custom Home and hold to LG Home",
         ),
     ]
@@ -797,7 +807,11 @@ def plan(
         if not isinstance(value, bool):
             raise Failure("Requested update blocking is unsupported; no changes made")
         if not value:
-            changes.append(dict(change, before=False, after=True))
+            # None means this firmware has no such setting; nothing to restore.
+            lg_value = device.setting(*LG_UPDATE_SETTING)
+            changes.append(
+                dict(change, before=False, after=True, lg_update_setting=lg_value)
+            )
         else:
             notes.append("Homebrew update-host blocking is already enabled.")
         notes.append(
@@ -846,6 +860,32 @@ def apply(device, changes, path, binding):
     return state
 
 
+def restore_lg_update_setting(device, change, dry_run):
+    """Undo Homebrew 0.8.0+'s side effect on LG's own software-update setting."""
+    if "lg_update_setting" not in change:
+        print(
+            "NOTE: This journal predates recording LG's software update setting;"
+            " check it in the TV's Settings > Support > Software Update."
+        )
+        return
+    original = change["lg_update_setting"]
+    if original is None or device.setting(*LG_UPDATE_SETTING) == original:
+        return
+    if dry_run:
+        print("Would restore: LG automatic software update setting")
+        return
+    category, key = LG_UPDATE_SETTING
+    success(
+        device.remote.luna(
+            "com.webos.settingsservice/setSystemSettings",
+            {"category": category, "settings": {key: original}},
+        ),
+        "Restore LG software update setting",
+    )
+    if device.setting(*LG_UPDATE_SETTING) != original:
+        raise Failure("Restore readback failed: LG software update setting")
+
+
 def restore(device, state, path, dry_run=False):
     errors = []
     for change in reversed(state["changes"]):
@@ -853,23 +893,22 @@ def restore(device, state, path, dry_run=False):
             continue
         try:
             current = device.read(change)
-            if current == change["before"]:
-                if not dry_run:
-                    change["status"] = "restored"
-                    save(path, state)
-                continue
-            if current != change["after"]:
-                raise Failure(
-                    "Concurrent change; refusing to overwrite: " + change["label"]
-                )
-            if dry_run:
-                print("Would restore:", change["label"])
-                continue
-            device.write(change, change["before"])
-            if device.read(change) != change["before"]:
-                raise Failure("Restore readback failed: " + change["label"])
-            change["status"] = "restored"
-            save(path, state)
+            if current != change["before"]:
+                if current != change["after"]:
+                    raise Failure(
+                        "Concurrent change; refusing to overwrite: " + change["label"]
+                    )
+                if dry_run:
+                    print("Would restore:", change["label"])
+                else:
+                    device.write(change, change["before"])
+                    if device.read(change) != change["before"]:
+                        raise Failure("Restore readback failed: " + change["label"])
+            if change["kind"] == "updates":
+                restore_lg_update_setting(device, change, dry_run)
+            if not dry_run:
+                change["status"] = "restored"
+                save(path, state)
         except Failure as exc:
             errors.append(str(exc))
     if errors:
@@ -879,10 +918,46 @@ def restore(device, state, path, dry_run=False):
         )
 
 
+def reapply(device, state, dry_run=False, build=None):
+    """Write recorded values again where firmware has reverted them.
+
+    Only changes whose current value is exactly the recorded original are
+    rewritten, so the journal and its original values stay valid for restore.
+    """
+    reverted, refused = [], []
+    for change in state["changes"]:
+        if change.get("status") != "applied":
+            continue
+        current = device.read(change)
+        if current == change["after"]:
+            continue
+        if current == change["before"]:
+            reverted.append(change)
+        else:
+            refused.append(change["label"])
+    if refused:
+        raise Failure(
+            "Changed outside lg-debloat; no changes made: " + "; ".join(refused)
+        )
+    for change in reverted:
+        if dry_run:
+            print("Would reapply:", change["label"])
+            continue
+        if change["kind"] == "home-app" and device.home_package is None:
+            device.home_package = build(change["after"])
+        if device.read(change) != change["before"]:
+            raise Failure("State changed during reapply: " + change["label"])
+        device.write(change, change["after"])
+        if device.read(change) != change["after"]:
+            raise Failure("Reapply readback failed: " + change["label"])
+        print("Reapplied:", change["label"])
+    return len(reverted)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version="%(prog)s " + VERSION)
-    parser.add_argument("action", choices=["plan", "apply", "status", "restore"])
+    parser.add_argument("action", choices=["plan", "apply", "status", "restore", "reapply"])
     parser.add_argument(
         "--host", required=True, help="Trusted root SSH hostname/IP/alias (root@ prefix optional)"
     )
@@ -952,7 +1027,15 @@ def main():
             state = json.loads(Path(args.state).read_text())
             if state.get("version") != 1 or state.get("binding") != remote.binding:
                 raise Failure("Journal version or verified TV host key does not match")
-            if args.action == "restore":
+            if args.action == "reapply":
+                count = reapply(device, state, args.dry_run, build_home)
+                if not count:
+                    print("Nothing to reapply; all applied changes are in place.")
+                elif args.dry_run:
+                    print("Reapply preview complete.")
+                else:
+                    print("Reapplied and verified; recovery journal unchanged.")
+            elif args.action == "restore":
                 restore(device, state, args.state, args.dry_run)
                 print(
                     "Restore preview complete."

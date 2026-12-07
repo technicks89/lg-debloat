@@ -32,6 +32,8 @@ class Remote:
             ("option", "livePlus"): "off",
             ("other", "simplinkAutoPowerOn"): "on",
             ("other", "simplinkEnable"): "on",
+            # Off before lg-debloat runs, so restore must not turn it back on.
+            m.LG_UPDATE_SETTING: False,
         }
         self.flag = False
         self.writes = []
@@ -88,6 +90,9 @@ class Remote:
                 self.settings[payload["category"], k] = v
         elif method == "setConfiguration":
             self.flag = payload["blockUpdates"]
+            # Homebrew Channel 0.8.0+ side effect on LG's own update setting.
+            if m.LG_UPDATE_SETTING in self.settings:
+                self.settings[m.LG_UPDATE_SETTING] = not self.flag
         else:
             raise AssertionError(method)
         return {"returnValue": True}
@@ -268,6 +273,76 @@ class Universal(unittest.TestCase):
             m.plan(m.Device(r), custom_home=True)
         self.assertFalse(r.writes)
 
+    def test_custom_home_accepts_webos5_hotel_mode_filter(self):
+        r = HomeRemote()
+        hotel = {"handler": "handleHotelmode", "file": "/stock/hotel.js"}
+        r.chain.insert(1, hotel)
+        original = copy.deepcopy(r.chain)
+        changes, _ = m.plan(m.Device(r), custom_home=True)
+        routing = next(c for c in changes if c["kind"] == "home-routing")
+        self.assertEqual(
+            [e["handler"] for e in routing["after"][:4]],
+            ["handleScreenSaver", "handleHotelmode", "handleAccessibility", m.HOME_HANDLER],
+        )
+        self.assertEqual(routing["after"][:3] + routing["after"][4:], original)
+        self.assertFalse(r.writes)
+
+    def test_reapply_rewrites_only_reverted_changes_and_keeps_journal(self):
+        r = Remote()
+        d = m.Device(r)
+        changes, _ = m.plan(d)
+        with tempfile.TemporaryDirectory() as t:
+            path = Path(t) / "journal.json"
+            m.apply(d, changes, path, "fixture")
+            saved = path.read_bytes()
+            state = json.loads(saved)
+            self.assertEqual(m.reapply(d, state), 0)
+            # Simulate a reboot reverting the block list and runtime preload.
+            block = next(c for c in changes if c["kind"] == "file" and c["path"] == r.block)
+            r.files[r.block] = copy.deepcopy(block["before"])
+            r.policies["com.webos.app.browser"] = True
+            writes = len(r.writes)
+            self.assertEqual(m.reapply(d, state, dry_run=True), 2)
+            self.assertEqual(len(r.writes), writes)
+            self.assertEqual(m.reapply(d, state), 2)
+            self.assertEqual(r.files[r.block], block["after"])
+            self.assertFalse(r.policies["com.webos.app.browser"])
+            self.assertEqual(path.read_bytes(), saved)
+            # A value changed by something else is never overwritten.
+            r.files[r.block] = dict(block["before"], external=True)
+            r.policies["com.webos.app.browser"] = True
+            writes = len(r.writes)
+            with self.assertRaisesRegex(m.Failure, "Changed outside"):
+                m.reapply(d, state)
+            self.assertEqual(len(r.writes), writes)
+            self.assertTrue(r.files[r.block]["external"])
+
+    def test_restore_keeps_lg_update_setting_and_old_journals_warn(self):
+        from contextlib import redirect_stdout
+        import io
+
+        for recorded in (True, False):
+            with self.subTest(recorded=recorded), tempfile.TemporaryDirectory() as t:
+                r = Remote()
+                d = m.Device(r)
+                changes, _ = m.plan(d, block_updates=True)
+                if not recorded:
+                    del changes[-1]["lg_update_setting"]
+                path = Path(t) / "journal.json"
+                state = m.apply(d, changes, path, "fixture")
+                self.assertIs(r.settings[m.LG_UPDATE_SETTING], False)
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    m.restore(d, state, path)
+                self.assertFalse(r.flag)
+                if recorded:
+                    self.assertIs(r.settings[m.LG_UPDATE_SETTING], False)
+                    self.assertNotIn("NOTE", output.getvalue())
+                else:
+                    # Homebrew turned it on; without a record, only warn.
+                    self.assertIs(r.settings[m.LG_UPDATE_SETTING], True)
+                    self.assertIn("predates recording", output.getvalue())
+
     def test_installer_waits_for_the_terminal_reply(self):
         ack = '{"returnValue":true,"subscribed":true}'
         done = '{"statusValue":30,"details":{"packageId":"org.example.minimalhome"}}'
@@ -295,7 +370,8 @@ class Universal(unittest.TestCase):
             try:
                 self.assertEqual(ssh.target, 'root@tv')
                 self.assertEqual(ssh.host, 'tv')
-                self.assertEqual(ssh.options[ssh.options.index('-p') + 1], '22')
+                # A Port from the user's SSH alias must not be overridden.
+                self.assertNotIn('-p', ssh.options)
             finally:
                 ssh.temp.cleanup()
         with self.assertRaises(m.Failure):

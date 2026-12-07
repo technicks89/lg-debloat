@@ -171,7 +171,8 @@ ares-launch --device TV org.example.minimalhome
 Do not reinstall Developer Mode merely to package or install Home on a
 rooted system. Use the portable `--custom-home` option for a rooted TV.
 The native key filter must be placed after the screen-saver and accessibility
-handlers, preserving the remaining chain. Short Home press opens custom
+handlers (and the hotel-mode handler on webOS 5), preserving the remaining
+chain. Short Home press opens custom
 Home; hold Home at least 1.5 seconds for LG Home. Streaming tiles close
 custom Home before requesting YouTube/Plex launches.
 
@@ -290,9 +291,18 @@ traffic can leave the TV, especially during early startup. Never interrupt
 an active firmware update. The portable tool does not modify updater
 binaries or router settings.
 
+Homebrew Channel 0.8.0 and later also sets LG's own
+`support/softwareUpdateEnable` setting whenever its block flag changes. When
+`--block-updates` is planned, the tool records that setting's original value
+in the journal, and restore puts it back after Homebrew turns blocking off.
+Journals written by v0.2 lack this record: restore prints a note, and the LG
+setting must be checked by hand in Settings.
+
 The original manual deployment stopped the updater and verified its state
 after reboot. The scripts and rollback remain in `tv/updates/`; use the
-actual saved original Homebrew flag, not a guessed value.
+actual saved original Homebrew flag, not a guessed value. `apply.sh` records
+it once in `block-updates.before`; `rollback.sh` leaves the flag unchanged
+and exits with an error if that record is missing.
 
 ## Manual rollback
 

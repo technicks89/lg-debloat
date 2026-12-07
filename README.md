@@ -111,7 +111,7 @@ python3 lg-debloat.py plan --host tv --profile minimal --custom-home
 
 The background download is optional: Home works with a dark fallback. The seven checksum-pinned public-domain photos rotate daily and are bundled offline. Short-press Home opens the custom launcher; hold Home for at least 1.5 seconds to open LG Home. The existing LG Home stays installed.
 
-The script refuses an unfamiliar key-filter chain or an existing custom Home installation. These input IDs and the long-press fallback are model-dependent.
+The script refuses an unfamiliar key-filter chain or an existing custom Home installation. It recognizes the webOS 5 chain that includes a hotel-mode filter, and places custom Home after it. These input IDs and the long-press fallback are model-dependent.
 
 ## 3. Apply
 
@@ -131,7 +131,14 @@ Keep `private/universal-state.json`: the script records original values before c
 python3 lg-debloat.py status --host tv
 ```
 
-Test Plex, YouTube, Settings, the inputs you use and both Home-button actions (if custom Home was installed). Reboot when ready, then run status again. Some preload policies are runtime-only and may reset on reboot.
+Test Plex, YouTube, Settings, the inputs you use and both Home-button actions (if custom Home was installed). Reboot when ready, then run status again. Some preload policies are runtime-only and may reset on reboot. Firmware can also restore hidden apps at boot. If status reports DRIFT for changes that are back at their original values, re-apply them without touching the journal:
+
+```sh
+python3 lg-debloat.py reapply --host tv --dry-run
+python3 lg-debloat.py reapply --host tv
+```
+
+`reapply` only rewrites changes that are back exactly at their recorded original value. If anything else changed a value, it changes nothing and names the setting.
 
 To preview and restore the original state:
 
@@ -147,13 +154,13 @@ The journal is retained after restore. Use a new `--state` path for a later appl
 
 | Option | Purpose |
 | --- | --- |
-| `--dry-run` | Preview apply or restore without changes. |
+| `--dry-run` | Preview apply, reapply or restore without changes. |
 | `--keep APP_ID` | Preserve the selected app's visibility/preload policy; repeat as needed. |
 | `--state private/other-tv.json` | Separate journals for different TVs or runs; use the same path for status/restore. |
 | `--identity PATH`, `--known-hosts PATH` | Use explicit SSH key and trusted-host files. |
 | `--region REGION_NAME` | Choose a verified existing regional block-list file when discovery finds several. |
 | `--disable-auto-power-sync` | Disable HDMI-linked power control (all HDMI devices), without changing SIMPLINK. |
-| `--block-updates` | Optional Homebrew update-host blocking on reboot; if requested, verified last. Also prevents normal firmware security fixes. |
+| `--block-updates` | Optional Homebrew update-host blocking on reboot; if requested, verified last. Also prevents normal firmware security fixes. Homebrew 0.8.0+ also turns off LG's automatic software updates; the original setting is recorded and put back by restore. |
 
 ```sh
 python3 lg-debloat.py --help

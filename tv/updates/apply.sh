@@ -2,9 +2,17 @@
 # Run as root after Homebrew startup. No firmware partitions are modified.
 set -eu
 base=/var/lib/lg-debloat/updates
+flag=/var/luna/preferences/webosbrew_block_updates
 mkdir -p "$base"
+# Record Homebrew's flag once, before the first change. This script also runs
+# as a boot hook, so later runs must not replace the original value.
+if [ ! -f "$base/block-updates.before" ]; then
+	if [ -e "$flag" ]; then before=true; else before=false; fi
+	printf '%s\n' "$before" >"$base/block-updates.before.tmp"
+	mv "$base/block-updates.before.tmp" "$base/block-updates.before"
+fi
 # Homebrew consumes this persistent flag before user hooks on subsequent boots.
-touch /var/luna/preferences/webosbrew_block_updates
+touch "$flag"
 if initctl status update | grep -q 'start/running'; then
 	initctl stop update
 fi
