@@ -1,6 +1,6 @@
 import appinfo from '../appinfo.json';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
   ArrowDownUp,
   ArrowRight,
@@ -26,7 +26,7 @@ import { defaultFavorites, orderApps } from './catalog';
 import { isTV, launchApp, loadInventory, platformBack, systemLuna } from './bridge';
 import { moveFocus, type Direction } from './navigation';
 import { loadPreferences, savePreferences } from './storage';
-import { wallpapers } from './wallpapers';
+import { useSlideshow } from './use-slideshow';
 import { moveFavorite } from './favorites';
 import { visibleInputs } from './inputs';
 import { runShortcut } from './shortcuts';
@@ -160,12 +160,22 @@ function Launcher({
       }),
     [preferences.recent, appMap, hiddenIds, favoriteIds],
   );
+  const background = useSlideshow(
+    preferences.slideshow,
+    preferences.slideshowSeconds,
+    preferences.photoSource,
+    preferences.immichShare,
+    preferences.wallpaper,
+  );
 
   const notify = useCallback((text: string, isError = false) => {
     clearTimeout(toastTimer.current);
     setToast({ text, error: isError });
     toastTimer.current = setTimeout(() => setToast(null), 5000);
   }, []);
+  useEffect(() => {
+    if (background.immichFailed) notify(t('immichFallback'), true);
+  }, [background.immichFailed, notify, t]);
 
   const update = useCallback(
     (patch: Partial<Preferences>) => setPreferences((current) => ({ ...current, ...patch })),
@@ -503,7 +513,118 @@ function Launcher({
       onHold={prefix === 'favorite' ? startReordering : undefined}
     />
   );
-  const wallpaper = wallpapers.find((item) => item.id === preferences.wallpaper) ?? wallpapers[0];
+  const homeSections: Record<string, ReactNode> = {
+    favorites: (
+      <section className="favorites-section" aria-labelledby="favorites-heading" key="favorites">
+        <div className="section-heading">
+          <h2 id="favorites-heading">{t('favorites')}</h2>
+          {reordering ? (
+            <span className="reorder-status" role="status">
+              {t('moveApps')}
+            </span>
+          ) : null}
+        </div>
+        {loading && !inventory.apps.length ? (
+          <div className="app-grid skeleton-grid" aria-label={t('findingApps')}>
+            {Array.from({ length: 6 }, (_, index) => (
+              <div className="skeleton" key={index} />
+            ))}
+          </div>
+        ) : error && !inventory.apps.length ? (
+          <div className="empty-state">
+            <CircleAlert />
+            <h3>{t('aLittleHelp')}</h3>
+            <p>{error}</p>
+            <button
+              className="primary-button"
+              data-focusable="retry"
+              onClick={() => void refresh()}
+            >
+              {t('retry')} <ArrowRight size={18} />
+            </button>
+          </div>
+        ) : favorites.length ? (
+          <div
+            className={`app-grid favorites-grid${preferences.showHomeAppNames ? '' : ' hide-app-labels'}${reordering ? ' is-reordering' : ''}`}
+          >
+            {favorites.map((app) => renderTile(app, 'favorite'))}
+          </div>
+        ) : (
+          <div className="empty-state empty-favorites">
+            <Heart />
+            <h3>{t('makeFavorites')}</h3>
+            <p>{t('pinHint')}</p>
+            <button
+              className="primary-button"
+              data-focusable="browse-apps"
+              onClick={() => openPage('apps')}
+            >
+              {t('exploreApps')} <ArrowRight size={18} />
+            </button>
+          </div>
+        )}
+      </section>
+    ),
+    recent:
+      preferences.showRecent && recentApps.length ? (
+        <section className="recent-section" aria-labelledby="recent-heading" key="recent">
+          <div className="section-heading">
+            <h2 id="recent-heading">{t('recent')}</h2>
+          </div>
+          <div
+            className={`app-grid recent-grid${preferences.showHomeAppNames ? '' : ' hide-app-labels'}`}
+          >
+            {recentApps.map((app) => renderTile(app, 'recent', favoriteIds.includes(app.id)))}
+          </div>
+        </section>
+      ) : null,
+    shortcuts: preferences.shortcuts.length ? (
+      <section className="shortcuts-section" aria-labelledby="shortcuts-heading" key="shortcuts">
+        <div className="section-heading">
+          <h2 id="shortcuts-heading">{t('shortcuts')}</h2>
+        </div>
+        <div className="shortcut-grid">
+          {preferences.shortcuts.map((shortcut) => (
+            <button
+              key={shortcut.id}
+              className="shortcut-tile"
+              data-focusable={`shortcut-${shortcut.id}`}
+              aria-label={t('runShortcut', { name: shortcut.name })}
+              onPointerEnter={(event) => {
+                if (event.pointerType === 'mouse')
+                  event.currentTarget.focus({ preventScroll: true });
+              }}
+              onClick={() => void onRunShortcut(shortcut)}
+            >
+              <span className="shortcut-icon" aria-hidden="true">
+                {runningShortcut === shortcut.id ? (
+                  <LoaderCircle className="spin" size={20} />
+                ) : (
+                  <Zap size={20} />
+                )}
+              </span>
+              <span className="shortcut-name">{shortcut.name}</span>
+              <span className="shortcut-count">
+                {t('stepCount', { count: shortcut.steps.length })}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+    ) : null,
+    inputs: homeInputs.length ? (
+      <section className="home-inputs" aria-labelledby="inputs-heading" key="inputs">
+        <div className="section-heading">
+          <h2 id="inputs-heading">{t('inputsHeading')}</h2>
+        </div>
+        <div className="input-grid home-input-grid">
+          {homeInputs.map((input) => (
+            <InputCard key={input.id} input={input} onLaunch={onLaunch} />
+          ))}
+        </div>
+      </section>
+    ) : null,
+  };
   const pageEntryFocus: Record<Page, string> = {
     home: favorites[0]
       ? `favorite-${favorites[0].id}`
@@ -519,12 +640,16 @@ function Launcher({
       <div className="landscape-fallback" />
       <div
         className={`wallpaper wallpaper-${preferences.wallpaper}`}
-        style={{ backgroundImage: `url('./wallpapers/${wallpaper.image}')` }}
+        style={{ backgroundImage: `url("${background.url}")` }}
       />
       <div className="wallpaper-shade" />
       <div className="shell">
         <header className="header" data-focus-down={pageEntryFocus[page]}>
-          <Clock clock24={preferences.clock24} language={language} />
+          {preferences.showClock ? (
+            <Clock clock24={preferences.clock24} language={language} />
+          ) : (
+            <div className="clock clock-hidden" aria-hidden="true" />
+          )}
           <Navigation page={page} onChange={openPage} />
           <div className="header-right">
             <button
@@ -548,150 +673,44 @@ function Launcher({
         <main className={`main page-${page}`} data-focus-exit-up={`nav-${page}`}>
           {page === 'home' ? (
             <>
-              <section className="hero" aria-labelledby="greeting">
-                <div className="hero-copy">
-                  <Greeting language={language} />
-                  {preferences.showWeather ? (
-                    <Weather
-                      location={preferences.weatherLocation}
-                      unit={preferences.temperatureUnit}
-                      onConfigure={() => {
-                        openPage('settings');
-                        requestAnimationFrame(() => {
-                          const section = document.querySelector<HTMLElement>(
-                            '[data-focusable="settings-section-weather"]',
-                          );
-                          section?.focus({ preventScroll: true });
-                          section?.click();
+              {preferences.showGreeting || preferences.showWeather ? (
+                <section className="hero" aria-labelledby="greeting">
+                  <div className="hero-copy">
+                    {preferences.showGreeting ? <Greeting language={language} /> : null}
+                    {preferences.showWeather ? (
+                      <Weather
+                        location={preferences.weatherLocation}
+                        unit={preferences.temperatureUnit}
+                        onConfigure={() => {
+                          openPage('settings');
                           requestAnimationFrame(() => {
-                            const location = document.querySelector<HTMLElement>(
-                              '[data-focusable="setting-weather-location"]',
+                            const section = document.querySelector<HTMLElement>(
+                              '[data-focusable="settings-section-weather"]',
                             );
-                            location?.focus({ preventScroll: true });
-                            location?.click();
+                            section?.focus({ preventScroll: true });
+                            section?.click();
                             requestAnimationFrame(() => {
-                              const field = document.querySelector<HTMLElement>(
-                                '[data-focusable="weather-location-query"]',
+                              const location = document.querySelector<HTMLElement>(
+                                '[data-focusable="setting-weather-location"]',
                               );
-                              field?.focus({ preventScroll: true });
-                              field?.scrollIntoView({ block: 'nearest' });
+                              location?.focus({ preventScroll: true });
+                              location?.click();
+                              requestAnimationFrame(() => {
+                                const field = document.querySelector<HTMLElement>(
+                                  '[data-focusable="weather-location-query"]',
+                                );
+                                field?.focus({ preventScroll: true });
+                                field?.scrollIntoView({ block: 'nearest' });
+                              });
                             });
                           });
-                        });
-                      }}
-                    />
-                  ) : null}
-                </div>
-              </section>
-              <section className="favorites-section" aria-labelledby="favorites-heading">
-                <div className="section-heading">
-                  <h2 id="favorites-heading">{t('favorites')}</h2>
-                  {reordering ? (
-                    <span className="reorder-status" role="status">
-                      {t('moveApps')}
-                    </span>
-                  ) : null}
-                </div>
-                {loading && !inventory.apps.length ? (
-                  <div className="app-grid skeleton-grid" aria-label={t('findingApps')}>
-                    {Array.from({ length: 6 }, (_, index) => (
-                      <div className="skeleton" key={index} />
-                    ))}
-                  </div>
-                ) : error && !inventory.apps.length ? (
-                  <div className="empty-state">
-                    <CircleAlert />
-                    <h3>{t('aLittleHelp')}</h3>
-                    <p>{error}</p>
-                    <button
-                      className="primary-button"
-                      data-focusable="retry"
-                      onClick={() => void refresh()}
-                    >
-                      {t('retry')} <ArrowRight size={18} />
-                    </button>
-                  </div>
-                ) : favorites.length ? (
-                  <div
-                    className={`app-grid favorites-grid${preferences.showHomeAppNames ? '' : ' hide-app-labels'}${reordering ? ' is-reordering' : ''}`}
-                  >
-                    {favorites.map((app) => renderTile(app, 'favorite'))}
-                  </div>
-                ) : (
-                  <div className="empty-state empty-favorites">
-                    <Heart />
-                    <h3>{t('makeFavorites')}</h3>
-                    <p>{t('pinHint')}</p>
-                    <button
-                      className="primary-button"
-                      data-focusable="browse-apps"
-                      onClick={() => openPage('apps')}
-                    >
-                      {t('exploreApps')} <ArrowRight size={18} />
-                    </button>
-                  </div>
-                )}
-              </section>
-              {preferences.showRecent && recentApps.length ? (
-                <section className="recent-section" aria-labelledby="recent-heading">
-                  <div className="section-heading">
-                    <h2 id="recent-heading">{t('recent')}</h2>
-                  </div>
-                  <div
-                    className={`app-grid recent-grid${preferences.showHomeAppNames ? '' : ' hide-app-labels'}`}
-                  >
-                    {recentApps.map((app) =>
-                      renderTile(app, 'recent', favoriteIds.includes(app.id)),
-                    )}
-                  </div>
-                </section>
-              ) : null}
-              {preferences.shortcuts.length ? (
-                <section className="shortcuts-section" aria-labelledby="shortcuts-heading">
-                  <div className="section-heading">
-                    <h2 id="shortcuts-heading">{t('shortcuts')}</h2>
-                  </div>
-                  <div className="shortcut-grid">
-                    {preferences.shortcuts.map((shortcut) => (
-                      <button
-                        key={shortcut.id}
-                        className="shortcut-tile"
-                        data-focusable={`shortcut-${shortcut.id}`}
-                        aria-label={t('runShortcut', { name: shortcut.name })}
-                        onPointerEnter={(event) => {
-                          if (event.pointerType === 'mouse')
-                            event.currentTarget.focus({ preventScroll: true });
                         }}
-                        onClick={() => void onRunShortcut(shortcut)}
-                      >
-                        <span className="shortcut-icon" aria-hidden="true">
-                          {runningShortcut === shortcut.id ? (
-                            <LoaderCircle className="spin" size={20} />
-                          ) : (
-                            <Zap size={20} />
-                          )}
-                        </span>
-                        <span className="shortcut-name">{shortcut.name}</span>
-                        <span className="shortcut-count">
-                          {t('stepCount', { count: shortcut.steps.length })}
-                        </span>
-                      </button>
-                    ))}
+                      />
+                    ) : null}
                   </div>
                 </section>
               ) : null}
-              {homeInputs.length ? (
-                <section className="home-inputs" aria-labelledby="inputs-heading">
-                  <div className="section-heading">
-                    <h2 id="inputs-heading">{t('inputsHeading')}</h2>
-                  </div>
-                  <div className="input-grid home-input-grid">
-                    {homeInputs.map((input) => (
-                      <InputCard key={input.id} input={input} onLaunch={onLaunch} />
-                    ))}
-                  </div>
-                </section>
-              ) : null}
+              {preferences.homeOrder.map((section) => homeSections[section])}
             </>
           ) : null}
           {page === 'apps' ? (

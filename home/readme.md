@@ -46,6 +46,23 @@ settings".
   Open-app and switch-input steps use the normal launch path; volume and picture-mode steps run
   through Homebrew Channel and are still being verified on hardware.
 
+## Layout and backgrounds
+
+- **Show/hide**: turn the greeting and the header clock on or off in **Settings → Layout** (the
+  weather widget and Recent row have their own toggles too).
+- **Reorder Home**: in **Settings → Layout → Home sections**, move Favorites, Recent, Shortcuts and
+  Inputs up or down to change the order they appear in.
+- **Background slideshow**: in **Settings → Background**, turn on **Slideshow** to rotate the
+  background on an interval. Photos come from the bundled wallpapers, or from an Immich album.
+- **Immich albums**: choose **Photos from → Immich** and paste a read-only **shared-album link**
+  from your Immich server (`…/share/<key>`). The app only ever reads that one album, caches the
+  listing, and falls back to the bundled wallpapers whenever Immich can't be reached.
+  - Immich must allow the TV app to call it from another origin. Add CORS headers at your reverse
+    proxy, e.g. `Access-Control-Allow-Origin: *` (or, better, your app's exact origin) on the
+    `/api/` routes. Without them the slideshow silently falls back to wallpapers.
+  - The packaged app's CSP allows connecting to any `http(s)` host (so you can point it at your own
+    Immich); images are fetched as blobs, so `img-src` stays locked to `self`/`blob:`.
+
 ## Inputs on Home
 
 Open **Settings → Inputs** and select an input to choose when it appears on Home:

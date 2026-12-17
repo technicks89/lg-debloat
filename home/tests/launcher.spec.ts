@@ -644,7 +644,10 @@ test('Settings sidebar and content support remote navigation and persistent pref
   await expect(page.getByRole('button', { name: 'General', exact: true })).toBeFocused();
   await expect(page.locator('.settings-sidebar')).toContainText('General');
   await page.keyboard.press('ArrowDown');
+  await expect(page.locator('[data-focusable="settings-section-layout"]')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(page.locator('[data-focusable="settings-section-background"]')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('[data-focusable="settings-section-interface"]')).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -1654,4 +1657,74 @@ test('a shortcut can be created in Settings and appears on Home', async ({ page 
   // And it shows on Home.
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Run Evening', exact: true })).toBeVisible();
+});
+
+test('the greeting and clock can be hidden from the Layout settings', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#greeting')).toBeVisible();
+  await expect(page.locator('.header-time')).toBeVisible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Layout', exact: true }).click();
+  await page.getByRole('switch', { name: /Greeting/ }).click();
+  await page.getByRole('switch', { name: /Clock/ }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.locator('#greeting')).toHaveCount(0);
+  await expect(page.locator('.header-time')).toHaveCount(0);
+});
+
+test('Home sections can be reordered from the Layout settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'luma.preferences.v1',
+      JSON.stringify({ version: 1, recent: ['spotify-beehive'] }),
+    );
+  });
+  await page.goto('/');
+  const favorites = page.locator('section.favorites-section');
+  const recent = page.locator('section.recent-section');
+  await expect(recent).toBeVisible();
+  expect((await recent.boundingBox())!.y).toBeGreaterThan((await favorites.boundingBox())!.y);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Layout', exact: true }).click();
+  await page.getByRole('button', { name: 'Move Recent up', exact: true }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  expect((await recent.boundingBox())!.y).toBeLessThan((await favorites.boundingBox())!.y);
+});
+
+test('a slideshow can pull photos from an Immich album', async ({ page }) => {
+  await page.route('**/api/shared-links/me**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ assets: [{ id: 'immich-asset-0001', type: 'IMAGE' }] }),
+    }),
+  );
+  const png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await page.route('**/api/assets/**/thumbnail**', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: png }),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('[data-focusable="settings-section-background"]').click();
+  await page.locator('[data-focusable="setting-slideshow"]').click();
+  await expect(page.locator('[data-focusable="setting-slideshow-interval"]')).toBeVisible();
+  await page.locator('[data-focusable="source-immich"]').click();
+  // An unparseable link is rejected without saving.
+  await page.locator('[data-focusable="immich-link"]').fill('not a link');
+  await page.locator('[data-focusable="immich-save"]').click();
+  await expect(page.getByRole('alert')).toContainText("isn't a valid");
+  // A real share link connects and the background becomes an Immich blob.
+  await page
+    .locator('[data-focusable="immich-link"]')
+    .fill('http://immich.test/share/testkey123456');
+  await page.locator('[data-focusable="immich-save"]').click();
+  await expect(page.locator('.immich-connected')).toContainText('immich.test');
+  await expect
+    .poll(async () =>
+      page.locator('.wallpaper').evaluate((el) => getComputedStyle(el).backgroundImage),
+    )
+    .toContain('blob:');
 });

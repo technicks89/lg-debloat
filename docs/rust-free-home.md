@@ -38,9 +38,17 @@ the same license, with credits kept in `home/assets.md`.
    through the Homebrew exec path and still need on-TV verification of their luna URIs
    (`luna://audio/setVolume`, `com.webos.settingsservice` picture mode). Lint, typecheck, 26 unit
    tests, 85 browser tests and the TV build pass.
-4. **Widgets and photo backgrounds.** Movable greeting, stock and crypto widgets (choose keyless
-   APIs and add them to the Content Security Policy), your own photos as rotating backgrounds.
-   Photos from USB or upload need the stage 5 service for file access.
+4. **Home layout and photo backgrounds** (in progress). Web app only. A Settings panel to show/hide
+   and reorder the Home elements (greeting, weather, clock); no crypto/stock widgets (no keyless,
+   CORS-safe, browser-stable price API exists, so they were dropped rather than shipped fragile). A
+   background slideshow (toggle + interval) that rotates over the bundled wallpapers, or over a
+   user-pointed Immich album. Immich is reached as a network HTTP source like the weather API — no
+   stage 5 file service needed. Auth is a read-only shared-album link (key in the URL, scoped,
+   revocable); the app fetches the album's asset list once and shuffles client-side (stable across
+   Immich versions), and falls back to the bundled wallpapers whenever Immich is unreachable. CSP
+   `connect-src`/`img-src` widen only to the one configured Immich host. Immich needs CORS headers at
+   the user's reverse proxy; documented, and verified on the TV together. USB/local-file photos
+   remain a stage 5 concern.
 5. **Phone/computer companion.** A webOS JavaScript service serving the pairing page, remote
    control, TV preview, wallpaper upload and tile editor on the home network. Pairing and a
    trusted-network warning as in Luma. The live preview needs a screen capture method that works

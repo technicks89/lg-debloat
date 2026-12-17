@@ -1,8 +1,10 @@
-import type { AppSort, Preferences } from './types';
+import type { AppSort, HomeSection, PhotoSource, Preferences } from './types';
+import { HOME_SECTIONS, SLIDESHOW_INTERVALS } from './types';
 import { parseLocation } from './weather';
 import { wallpapers } from './wallpapers';
 import { parseInputVisibility } from './inputs';
 import { parseShortcuts } from './shortcuts';
+import { parseShare } from './immich';
 
 export const STORAGE_KEY = 'luma.preferences.v1';
 export const defaults: Preferences = {
@@ -14,9 +16,16 @@ export const defaults: Preferences = {
   appSort: 'name',
   showRecent: true,
   shortcuts: [],
+  homeOrder: [...HOME_SECTIONS],
   wallpaper: 'dunes',
+  slideshow: false,
+  slideshowSeconds: 60,
+  photoSource: 'wallpapers',
+  immichShare: null,
   reducedMotion: false,
   clock24: false,
+  showGreeting: true,
+  showClock: true,
   showHomeAppNames: false,
   showWeather: true,
   temperatureUnit: 'celsius',
@@ -28,6 +37,22 @@ export const defaults: Preferences = {
 const APP_SORTS: readonly AppSort[] = ['name', 'recent', 'used'];
 const parseAppSort = (value: unknown): AppSort =>
   APP_SORTS.includes(value as AppSort) ? (value as AppSort) : 'name';
+
+const parsePhotoSource = (value: unknown): PhotoSource =>
+  value === 'immich' ? 'immich' : 'wallpapers';
+
+const parseSlideshowSeconds = (value: unknown): number =>
+  typeof value === 'number' && SLIDESHOW_INTERVALS.includes(value) ? value : 60;
+
+// Keep homeOrder a complete permutation of the known sections: drop unknown or
+// duplicate entries, then append any that a stored order left out.
+const parseHomeOrder = (value: unknown): HomeSection[] => {
+  const seen = new Set<HomeSection>();
+  if (Array.isArray(value))
+    for (const entry of value)
+      if (HOME_SECTIONS.includes(entry as HomeSection)) seen.add(entry as HomeSection);
+  return [...seen, ...HOME_SECTIONS.filter((section) => !seen.has(section))];
+};
 
 // Launch counts: keep only valid ids with finite non-negative integer counts,
 // capped so a tampered store cannot grow without bound.
@@ -67,11 +92,18 @@ export function parsePreferences(raw: string | null): Preferences {
       appSort: parseAppSort(value.appSort),
       showRecent: value.showRecent !== false,
       shortcuts: parseShortcuts(value.shortcuts),
+      homeOrder: parseHomeOrder(value.homeOrder),
       wallpaper: wallpapers.some((wallpaper) => wallpaper.id === value.wallpaper)
         ? value.wallpaper
         : 'dunes',
+      slideshow: value.slideshow === true,
+      slideshowSeconds: parseSlideshowSeconds(value.slideshowSeconds),
+      photoSource: parsePhotoSource(value.photoSource),
+      immichShare: parseShare(value.immichShare),
       reducedMotion: value.reducedMotion === true,
       clock24: value.clock24 === true,
+      showGreeting: value.showGreeting !== false,
+      showClock: value.showClock !== false,
       showHomeAppNames: value.showHomeAppNames === true,
       showWeather: value.showWeather !== false,
       temperatureUnit: value.temperatureUnit === 'fahrenheit' ? 'fahrenheit' : 'celsius',

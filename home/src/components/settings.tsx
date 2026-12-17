@@ -13,13 +13,15 @@ import {
 import { WeatherSettings } from './weather-settings';
 import { InputSettings, InputVisibilitySettings } from './input-settings';
 import { ShortcutSettings } from './shortcut-settings';
+import { LayoutSettings } from './layout-settings';
+import { SlideshowSettings } from './background-settings';
 import type { Language, Preferences, TVApp, TVInput } from '../types';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { wallpapers, wallpaperThumbnail } from '../wallpapers';
 import { useTranslation, wallpaperLabel } from '../i18n';
 import { getInputVisibility } from '../inputs';
 
-type SettingsSection = 'interface' | 'background' | 'weather' | 'inputs' | 'shortcuts';
+type SettingsSection = 'interface' | 'layout' | 'background' | 'weather' | 'inputs' | 'shortcuts';
 type SettingsSubpage =
   'language' | 'weather-location' | 'temperature' | 'clock-format' | 'input-visibility';
 
@@ -167,7 +169,14 @@ export function Settings({
     document.addEventListener('keydown', onBack);
     return () => document.removeEventListener('keydown', onBack);
   }, [section, subpage, subpageReturnFocus]);
-  const sectionOrder = ['interface', 'background', 'weather', 'inputs', 'shortcuts'] as const;
+  const sectionOrder = [
+    'interface',
+    'layout',
+    'background',
+    'weather',
+    'inputs',
+    'shortcuts',
+  ] as const;
   const sectionTitle = (id: (typeof sectionOrder)[number]) => t(id);
   const enterSection = (next: (typeof sectionOrder)[number]) => {
     setSection(next);
@@ -179,6 +188,7 @@ export function Settings({
   };
   const sectionFirst = {
     interface: 'setting-home-app-names',
+    layout: 'setting-greeting',
     background: `wallpaper-${preferences.wallpaper}`,
     weather: 'setting-show-weather',
     inputs: inputs[0] ? `setting-input-${inputs[0].id}` : 'setting-inputs-refresh',
@@ -187,7 +197,8 @@ export function Settings({
       : 'shortcut-add',
   };
   const sectionNext = {
-    interface: 'background',
+    interface: 'layout',
+    layout: 'background',
     background: 'weather',
     weather: 'inputs',
     inputs: 'shortcuts',
@@ -291,7 +302,11 @@ export function Settings({
                   </button>
                 ))}
               </div>
+              <SlideshowSettings preferences={preferences} onUpdate={onUpdate} />
             </section>
+          ) : null}
+          {!subpage && section === 'layout' ? (
+            <LayoutSettings preferences={preferences} onUpdate={onUpdate} />
           ) : null}
           {!subpage && section === 'interface' ? (
             <section className="settings-content" aria-label={t('interface')}>

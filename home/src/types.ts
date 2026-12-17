@@ -15,6 +15,20 @@ export type Language = 'en' | 'de' | 'zh';
 export type InputVisibility = 'on' | 'off' | 'auto';
 export type AppSort = 'name' | 'recent' | 'used';
 
+// Which Home content sections can be reordered and the order they ship in.
+export type HomeSection = 'favorites' | 'recent' | 'shortcuts' | 'inputs';
+export const HOME_SECTIONS: readonly HomeSection[] = ['favorites', 'recent', 'shortcuts', 'inputs'];
+
+// Where a rotating background draws its photos from.
+export type PhotoSource = 'wallpapers' | 'immich';
+export const SLIDESHOW_INTERVALS: readonly number[] = [15, 30, 60, 300, 900, 1800];
+
+// A read-only Immich shared-album link: the server origin plus the share key.
+export interface ImmichShare {
+  origin: string;
+  key: string;
+}
+
 // The webOS picture modes shortcuts can select. Availability varies by model.
 export type PictureMode = 'normal' | 'vivid' | 'cinema' | 'game' | 'sports' | 'filmMaker' | 'eco';
 export const PICTURE_MODES: readonly PictureMode[] = [
@@ -68,9 +82,16 @@ export interface Preferences {
   appSort: AppSort;
   showRecent: boolean;
   shortcuts: Shortcut[];
+  homeOrder: HomeSection[];
   wallpaper: Wallpaper;
+  slideshow: boolean;
+  slideshowSeconds: number;
+  photoSource: PhotoSource;
+  immichShare: ImmichShare | null;
   reducedMotion: boolean;
   clock24: boolean;
+  showGreeting: boolean;
+  showClock: boolean;
   showHomeAppNames: boolean;
   showWeather: boolean;
   temperatureUnit: TemperatureUnit;

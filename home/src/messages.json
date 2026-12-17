@@ -388,5 +388,64 @@
   "pictureGame": { "en": "Game", "de": "Spiel", "zh": "游戏" },
   "pictureSports": { "en": "Sports", "de": "Sport", "zh": "体育" },
   "pictureFilmMaker": { "en": "Filmmaker", "de": "Filmmaker", "zh": "电影制作人" },
-  "pictureEco": { "en": "Energy saving", "de": "Energiesparen", "zh": "节能" }
+  "pictureEco": { "en": "Energy saving", "de": "Energiesparen", "zh": "节能" },
+  "layout": { "en": "Layout", "de": "Layout", "zh": "布局" },
+  "showGreeting": { "en": "Greeting", "de": "Begrüßung", "zh": "问候语" },
+  "showGreetingHint": {
+    "en": "Show the time-of-day greeting.",
+    "de": "Tageszeit-Begrüßung anzeigen.",
+    "zh": "显示时段问候语。"
+  },
+  "showClock": { "en": "Clock", "de": "Uhr", "zh": "时钟" },
+  "showClockHint": {
+    "en": "Show the clock in the header.",
+    "de": "Uhr in der Kopfzeile anzeigen.",
+    "zh": "在标题栏显示时钟。"
+  },
+  "homeSections": { "en": "Home sections", "de": "Home-Bereiche", "zh": "主页板块" },
+  "homeSectionsHint": {
+    "en": "Reorder what appears on the Home screen.",
+    "de": "Reihenfolge der Home-Inhalte ändern.",
+    "zh": "调整主页内容的顺序。"
+  },
+  "moveUp": { "en": "Move {name} up", "de": "{name} nach oben", "zh": "将 {name} 上移" },
+  "moveDown": { "en": "Move {name} down", "de": "{name} nach unten", "zh": "将 {name} 下移" },
+  "slideshow": { "en": "Slideshow", "de": "Diashow", "zh": "幻灯片" },
+  "slideshowHint": {
+    "en": "Rotate the background over time.",
+    "de": "Hintergrund mit der Zeit wechseln.",
+    "zh": "随时间轮换背景。"
+  },
+  "changeEvery": { "en": "Change every", "de": "Wechsel alle", "zh": "切换间隔" },
+  "photosFrom": { "en": "Photos from", "de": "Fotos von", "zh": "照片来源" },
+  "sourceWallpapers": { "en": "Wallpapers", "de": "Hintergründe", "zh": "内置壁纸" },
+  "sourceImmich": { "en": "Immich", "de": "Immich", "zh": "Immich" },
+  "immichLink": { "en": "Immich share link", "de": "Immich-Freigabelink", "zh": "Immich 分享链接" },
+  "immichLinkHint": {
+    "en": "Paste a read-only shared-album link.",
+    "de": "Einen schreibgeschützten Album-Freigabelink einfügen.",
+    "zh": "粘贴只读的相册分享链接。"
+  },
+  "immichLinkPlaceholder": {
+    "en": "https://immich.example.com/share/…",
+    "de": "https://immich.example.com/share/…",
+    "zh": "https://immich.example.com/share/…"
+  },
+  "immichSave": { "en": "Use album", "de": "Album verwenden", "zh": "使用相册" },
+  "immichConnected": {
+    "en": "Album from {origin}",
+    "de": "Album von {origin}",
+    "zh": "相册来自 {origin}"
+  },
+  "immichInvalid": {
+    "en": "That isn't a valid Immich share link.",
+    "de": "Das ist kein gültiger Immich-Freigabelink.",
+    "zh": "这不是有效的 Immich 分享链接。"
+  },
+  "immichRemove": { "en": "Remove album", "de": "Album entfernen", "zh": "移除相册" },
+  "immichFallback": {
+    "en": "Immich is unreachable — showing wallpapers.",
+    "de": "Immich nicht erreichbar – zeige Hintergründe.",
+    "zh": "无法连接 Immich——改用内置壁纸。"
+  }
 }

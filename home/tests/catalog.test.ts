@@ -135,6 +135,39 @@ test('stage 3 preferences default safely and validate stored values', () => {
   assert.equal(parsePreferences('{"version":1,"appSort":"weird"}').appSort, 'name');
 });
 
+test('stage 4 preferences default safely and validate stored values', () => {
+  const d = parsePreferences('{"version":1}');
+  assert.deepEqual(d.homeOrder, ['favorites', 'recent', 'shortcuts', 'inputs']);
+  assert.equal(d.slideshow, false);
+  assert.equal(d.slideshowSeconds, 60);
+  assert.equal(d.photoSource, 'wallpapers');
+  assert.equal(d.showGreeting, true);
+  assert.equal(d.showClock, true);
+  // A partial, duplicated, and junk-laden order is repaired into a full permutation.
+  assert.deepEqual(
+    parsePreferences('{"version":1,"homeOrder":["inputs","inputs","nope","recent"]}').homeOrder,
+    ['inputs', 'recent', 'favorites', 'shortcuts'],
+  );
+  const v = parsePreferences(
+    JSON.stringify({
+      version: 1,
+      slideshow: true,
+      slideshowSeconds: 300,
+      photoSource: 'immich',
+      showGreeting: false,
+      showClock: false,
+    }),
+  );
+  assert.equal(v.slideshow, true);
+  assert.equal(v.slideshowSeconds, 300);
+  assert.equal(v.photoSource, 'immich');
+  assert.equal(v.showGreeting, false);
+  assert.equal(v.showClock, false);
+  // An unsupported interval or source falls back to the defaults.
+  assert.equal(parsePreferences('{"version":1,"slideshowSeconds":7}').slideshowSeconds, 60);
+  assert.equal(parsePreferences('{"version":1,"photoSource":"flickr"}').photoSource, 'wallpapers');
+});
+
 test('orderApps sorts by name, recent, or usage', () => {
   const apps: TVApp[] = [
     { id: 'c', title: 'Cee', category: 'Streaming', brand: 'x' },

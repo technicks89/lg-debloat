@@ -1857,3 +1857,149 @@ button svg {
   outline: none;
   box-shadow: 0 0 0 0.18rem var(--ring);
 }
+
+/* Stage 4: layout reorder, slideshow, and Immich settings. */
+.clock-hidden {
+  width: 0;
+}
+.settings-group-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1rem 1.15rem 0.4rem;
+  color: var(--soft);
+}
+.settings-group-heading small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.section-order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0.3rem 0.6rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.section-order-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.8rem;
+  background: #ffffff08;
+  border: 1px solid #ffffff10;
+}
+.section-order-name {
+  font-weight: 550;
+}
+.section-order-actions {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+.slideshow-group {
+  margin-top: 1.4rem;
+}
+.setting-row-static {
+  cursor: default;
+}
+.source-toggle {
+  display: inline-flex;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+.source-option {
+  min-height: 2.6rem;
+  padding: 0.5rem 1rem;
+  border-radius: 2rem;
+  color: var(--soft);
+  background: #ffffff0c;
+  border: 1px solid #ffffff14;
+}
+.source-option.selected {
+  color: #17191c;
+  background: #e9eaec;
+  border-color: transparent;
+}
+.source-option:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.16rem var(--ring);
+}
+.immich-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 0.4rem 1.15rem 1rem;
+}
+.immich-connected {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.8rem;
+  background: #2e7d5417;
+  border: 1px solid #2e7d5433;
+  color: #cfe9d9;
+}
+.immich-connected span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.immich-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.6rem;
+  color: var(--soft);
+}
+.immich-remove:hover {
+  color: #ff8d8d;
+}
+.immich-remove:focus {
+  outline: none;
+  color: #fff;
+  box-shadow: 0 0 0 0.16rem var(--ring);
+}
+.immich-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.immich-field span {
+  color: var(--soft);
+  font-weight: 550;
+}
+.immich-field small {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.immich-field input {
+  min-height: 3.2rem;
+  padding: 0.7rem 1rem;
+  border-radius: 0.8rem;
+  background: #ffffff10;
+  border: 1px solid #ffffff1c;
+  color: #fff;
+}
+.immich-field input:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.16rem var(--ring);
+}
+.immich-field input[aria-invalid='true'] {
+  border-color: #ff8d8d66;
+}
+.immich-error {
+  margin: 0;
+  color: #ff9a9a;
+  font-size: 0.95rem;
+}
+.immich-save {
+  align-self: flex-start;
+}
