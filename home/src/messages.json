@@ -306,5 +306,87 @@
     "en": "Test card for scrolling; no app to launch.",
     "de": "Testkarte zum Scrollen; keine App zum Öffnen.",
     "zh": "滚动测试卡片，没有可启动的应用。"
-  }
+  },
+  "recent": { "en": "Recent", "de": "Zuletzt verwendet", "zh": "最近使用" },
+  "shortcuts": { "en": "Shortcuts", "de": "Kurzbefehle", "zh": "快捷方式" },
+  "runShortcut": { "en": "Run {name}", "de": "{name} ausführen", "zh": "运行 {name}" },
+  "shortcutDone": { "en": "Ran {name}", "de": "{name} ausgeführt", "zh": "已运行 {name}" },
+  "shortcutError": {
+    "en": "Couldn’t finish the shortcut.",
+    "de": "Kurzbefehl konnte nicht abgeschlossen werden.",
+    "zh": "无法完成快捷方式。"
+  },
+  "stepCount": { "en": "{count} steps", "de": "{count} Schritte", "zh": "{count} 步" },
+  "sortBy": { "en": "Sort: {mode}", "de": "Sortierung: {mode}", "zh": "排序：{mode}" },
+  "sortName": { "en": "A–Z", "de": "A–Z", "zh": "A–Z" },
+  "sortRecent": { "en": "Recent", "de": "Zuletzt", "zh": "最近" },
+  "sortUsed": { "en": "Most used", "de": "Meistgenutzt", "zh": "最常用" },
+  "showRecent": {
+    "en": "Recent apps row",
+    "de": "Zeile „Zuletzt verwendet“",
+    "zh": "最近使用的应用行"
+  },
+  "showRecentHint": {
+    "en": "Show recently opened apps on the Home screen.",
+    "de": "Zuletzt geöffnete Apps auf dem Startbildschirm anzeigen.",
+    "zh": "在主屏幕上显示最近打开的应用。"
+  },
+  "manageShortcuts": { "en": "Shortcuts", "de": "Kurzbefehle", "zh": "快捷方式" },
+  "manageShortcutsHint": {
+    "en": "Run several actions with one press.",
+    "de": "Mehrere Aktionen mit einem Druck ausführen.",
+    "zh": "一键运行多个操作。"
+  },
+  "addShortcut": { "en": "Add shortcut", "de": "Kurzbefehl hinzufügen", "zh": "添加快捷方式" },
+  "newShortcut": { "en": "New shortcut", "de": "Neuer Kurzbefehl", "zh": "新建快捷方式" },
+  "noShortcuts": {
+    "en": "No shortcuts yet.",
+    "de": "Noch keine Kurzbefehle.",
+    "zh": "还没有快捷方式。"
+  },
+  "shortcutLimit": {
+    "en": "Shortcut limit reached.",
+    "de": "Maximale Anzahl an Kurzbefehlen erreicht.",
+    "zh": "已达到快捷方式数量上限。"
+  },
+  "shortcutNameLabel": { "en": "Name", "de": "Name", "zh": "名称" },
+  "shortcutNamePlaceholder": {
+    "en": "e.g. Movie night",
+    "de": "z. B. Filmabend",
+    "zh": "例如 电影之夜"
+  },
+  "steps": { "en": "Steps", "de": "Schritte", "zh": "步骤" },
+  "addStep": { "en": "Add step", "de": "Schritt hinzufügen", "zh": "添加步骤" },
+  "stepLimit": {
+    "en": "Step limit reached.",
+    "de": "Maximale Anzahl an Schritten erreicht.",
+    "zh": "已达到步骤数量上限。"
+  },
+  "noSteps": {
+    "en": "Add at least one step.",
+    "de": "Füge mindestens einen Schritt hinzu.",
+    "zh": "请至少添加一个步骤。"
+  },
+  "stepLaunch": { "en": "Open app", "de": "App öffnen", "zh": "打开应用" },
+  "stepInput": { "en": "Switch input", "de": "Eingang wechseln", "zh": "切换输入源" },
+  "stepVolume": { "en": "Set volume", "de": "Lautstärke einstellen", "zh": "设置音量" },
+  "stepPicture": { "en": "Picture mode", "de": "Bildmodus", "zh": "画面模式" },
+  "stepDelay": { "en": "Wait", "de": "Warten", "zh": "等待" },
+  "removeStep": { "en": "Remove step", "de": "Schritt entfernen", "zh": "删除步骤" },
+  "moveStepUp": { "en": "Move step up", "de": "Schritt nach oben", "zh": "上移步骤" },
+  "moveStepDown": { "en": "Move step down", "de": "Schritt nach unten", "zh": "下移步骤" },
+  "decrease": { "en": "Decrease", "de": "Verringern", "zh": "减少" },
+  "increase": { "en": "Increase", "de": "Erhöhen", "zh": "增加" },
+  "cycleTarget": { "en": "Change", "de": "Ändern", "zh": "更改" },
+  "editShortcut": { "en": "Edit {name}", "de": "{name} bearbeiten", "zh": "编辑 {name}" },
+  "deleteShortcut": { "en": "Delete {name}", "de": "{name} löschen", "zh": "删除 {name}" },
+  "saveShortcut": { "en": "Save", "de": "Speichern", "zh": "保存" },
+  "cancelEdit": { "en": "Cancel", "de": "Abbrechen", "zh": "取消" },
+  "pictureNormal": { "en": "Standard", "de": "Standard", "zh": "标准" },
+  "pictureVivid": { "en": "Vivid", "de": "Lebhaft", "zh": "鲜艳" },
+  "pictureCinema": { "en": "Cinema", "de": "Kino", "zh": "影院" },
+  "pictureGame": { "en": "Game", "de": "Spiel", "zh": "游戏" },
+  "pictureSports": { "en": "Sports", "de": "Sport", "zh": "体育" },
+  "pictureFilmMaker": { "en": "Filmmaker", "de": "Filmmaker", "zh": "电影制作人" },
+  "pictureEco": { "en": "Energy saving", "de": "Energiesparen", "zh": "节能" }
 }

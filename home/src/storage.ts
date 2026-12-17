@@ -1,7 +1,8 @@
-import type { Preferences } from './types';
+import type { AppSort, Preferences } from './types';
 import { parseLocation } from './weather';
 import { wallpapers } from './wallpapers';
 import { parseInputVisibility } from './inputs';
+import { parseShortcuts } from './shortcuts';
 
 export const STORAGE_KEY = 'luma.preferences.v1';
 export const defaults: Preferences = {
@@ -9,6 +10,10 @@ export const defaults: Preferences = {
   favorites: null,
   hidden: [],
   recent: [],
+  usage: {},
+  appSort: 'name',
+  showRecent: true,
+  shortcuts: [],
   wallpaper: 'dunes',
   reducedMotion: false,
   clock24: false,
@@ -18,6 +23,24 @@ export const defaults: Preferences = {
   language: 'en',
   weatherLocation: null,
   inputVisibility: {},
+};
+
+const APP_SORTS: readonly AppSort[] = ['name', 'recent', 'used'];
+const parseAppSort = (value: unknown): AppSort =>
+  APP_SORTS.includes(value as AppSort) ? (value as AppSort) : 'name';
+
+// Launch counts: keep only valid ids with finite non-negative integer counts,
+// capped so a tampered store cannot grow without bound.
+const parseUsage = (value: unknown): Record<string, number> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const result: Record<string, number> = {};
+  for (const [id, count] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^[a-zA-Z0-9._-]{1,128}$/.test(id)) continue;
+    if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) continue;
+    result[id] = Math.min(Math.round(count), 1_000_000);
+    if (Object.keys(result).length >= 1000) break;
+  }
+  return result;
 };
 
 const ids = (value: unknown): string[] =>
@@ -40,6 +63,10 @@ export function parsePreferences(raw: string | null): Preferences {
       favorites: !Array.isArray(value.favorites) ? null : ids(value.favorites),
       hidden: ids(value.hidden),
       recent: ids(value.recent).slice(0, 12),
+      usage: parseUsage(value.usage),
+      appSort: parseAppSort(value.appSort),
+      showRecent: value.showRecent !== false,
+      shortcuts: parseShortcuts(value.shortcuts),
       wallpaper: wallpapers.some((wallpaper) => wallpaper.id === value.wallpaper)
         ? value.wallpaper
         : 'dunes',

@@ -1596,3 +1596,264 @@ button svg {
 .app-face:has(.brand-installed)::after {
   background: none;
 }
+
+/* Stage 3: recents row, drawer sort, and automation shortcuts. */
+.recent-grid.hide-app-labels .app-label {
+  display: none;
+}
+.sort-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0.65rem 1.1rem;
+  border-radius: 2rem;
+  color: var(--soft);
+  border: 1px solid #ffffff14;
+  background: #ffffff0c;
+  white-space: nowrap;
+}
+.sort-toggle:hover {
+  color: #fff;
+  background: #ffffff16;
+}
+.sort-toggle:focus {
+  outline: none;
+  color: #fff;
+  box-shadow: 0 0 0 0.18rem var(--ring);
+}
+.sort-toggle svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.shortcuts-section {
+  margin-top: 2.6rem;
+}
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+.shortcut-tile {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1.1rem 1.25rem;
+  border-radius: 1rem;
+  background: var(--surface);
+  border: 1px solid #ffffff12;
+  text-align: left;
+}
+.shortcut-tile:hover {
+  background: #2f3236b3;
+}
+.shortcut-tile:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.2rem var(--ring);
+}
+.shortcut-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.8rem;
+  background: #ffffff12;
+  flex-shrink: 0;
+}
+.shortcut-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shortcut-count {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+/* Shortcut editor (Settings) */
+.shortcut-setting-row .shortcut-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.7rem;
+  color: var(--soft);
+}
+.shortcut-setting-row .shortcut-row-action:hover {
+  background: #ffffff14;
+  color: #fff;
+}
+.shortcut-setting-row .shortcut-row-action:focus {
+  outline: none;
+  color: #fff;
+  box-shadow: 0 0 0 0.16rem var(--ring);
+}
+.shortcut-row-delete:hover {
+  color: #ff8d8d;
+}
+.settings-empty {
+  color: var(--muted);
+  padding: 1rem 0.2rem;
+  margin: 0;
+}
+.shortcut-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+.shortcut-name-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.shortcut-name-field span {
+  color: var(--soft);
+  font-size: 0.95rem;
+}
+.shortcut-name-field input {
+  min-height: 3.2rem;
+  padding: 0.7rem 1rem;
+  border-radius: 0.8rem;
+  background: #ffffff10;
+  border: 1px solid #ffffff1c;
+  color: #fff;
+}
+.shortcut-name-field input:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.16rem var(--ring);
+}
+.shortcut-steps-heading {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--soft);
+}
+.shortcut-step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.shortcut-step {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.8rem;
+  background: #ffffff0a;
+  border: 1px solid #ffffff10;
+}
+.shortcut-step-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 9rem;
+  color: var(--soft);
+}
+.shortcut-step-value {
+  flex: 1;
+  min-width: 0;
+}
+.shortcut-step-actions {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+.shortcut-step-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.6rem;
+  background: #ffffff10;
+  color: var(--soft);
+}
+.shortcut-step-action:hover:not(:disabled) {
+  background: #ffffff1e;
+  color: #fff;
+}
+.shortcut-step-action:focus {
+  outline: none;
+  color: #fff;
+  box-shadow: 0 0 0 0.16rem var(--ring);
+}
+.shortcut-step-action:disabled {
+  opacity: 0.35;
+}
+.shortcut-step-remove:hover:not(:disabled) {
+  color: #ff8d8d;
+}
+.shortcut-value-cycle {
+  min-height: 2.4rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 0.6rem;
+  background: #ffffff12;
+  color: #fff;
+  border: 1px solid #ffffff14;
+}
+.shortcut-value-cycle:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.16rem var(--ring);
+}
+.shortcut-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.shortcut-stepper-value {
+  min-width: 3rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.shortcut-add-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.chip-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 2rem;
+  background: #ffffff0e;
+  border: 1px solid #ffffff16;
+  color: var(--soft);
+}
+.chip-button:hover:not(:disabled) {
+  background: #ffffff1c;
+  color: #fff;
+}
+.chip-button:focus {
+  outline: none;
+  color: #fff;
+  box-shadow: 0 0 0 0.16rem var(--ring);
+}
+.chip-button:disabled {
+  opacity: 0.35;
+}
+.shortcut-editor-actions {
+  display: flex;
+  gap: 0.8rem;
+}
+.secondary-button {
+  min-height: 3rem;
+  padding: 0.7rem 1.4rem;
+  border-radius: 0.8rem;
+  background: #ffffff12;
+  color: #fff;
+  border: 1px solid #ffffff1c;
+}
+.secondary-button:hover {
+  background: #ffffff1e;
+}
+.secondary-button:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.18rem var(--ring);
+}

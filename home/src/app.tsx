@@ -2,6 +2,7 @@ import appinfo from '../appinfo.json';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
+  ArrowDownUp,
   ArrowRight,
   CircleAlert,
   Grid2X2,
@@ -12,6 +13,7 @@ import {
   Settings2,
   Sparkles,
   X,
+  Zap,
 } from 'lucide-react';
 import { AppTile } from './components/app-tile';
 import { InputCard } from './components/input-card';
@@ -20,17 +22,35 @@ import { AppOptions } from './components/app-options';
 import { Weather } from './components/weather';
 import { Clock, Greeting } from './components/clock';
 import { Navigation } from './components/navigation';
-import { defaultFavorites, sortApps } from './catalog';
-import { isTV, launchApp, loadInventory, platformBack } from './bridge';
+import { defaultFavorites, orderApps } from './catalog';
+import { isTV, launchApp, loadInventory, platformBack, systemLuna } from './bridge';
 import { moveFocus, type Direction } from './navigation';
 import { loadPreferences, savePreferences } from './storage';
 import { wallpapers } from './wallpapers';
 import { moveFavorite } from './favorites';
 import { visibleInputs } from './inputs';
-import type { Category, Inventory, Page, Preferences, TVApp, TVInput } from './types';
-import { categoryLabel, LanguageProvider, useTranslation } from './i18n';
+import { runShortcut } from './shortcuts';
+import type {
+  AppSort,
+  Category,
+  Inventory,
+  Page,
+  Preferences,
+  Shortcut,
+  TVApp,
+  TVInput,
+} from './types';
+import { categoryLabel, LanguageProvider, useTranslation, type MessageKey } from './i18n';
 
 const categories: Category[] = ['Streaming', 'Music', 'Gaming', 'Utilities'];
+const sortOrder: AppSort[] = ['name', 'recent', 'used'];
+const sortLabelKey: Record<AppSort, MessageKey> = {
+  name: 'sortName',
+  recent: 'sortRecent',
+  used: 'sortUsed',
+};
+const nextSort = (sort: AppSort): AppSort =>
+  sortOrder[(sortOrder.indexOf(sort) + 1) % sortOrder.length];
 const focusFirstApp = () =>
   (
     document.querySelector<HTMLElement>('main [data-app-id]') ??
@@ -68,6 +88,7 @@ function Launcher({
   const [category, setCategory] = useState<Category | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [launching, setLaunching] = useState<string | null>(null);
+  const [runningShortcut, setRunningShortcut] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const pendingLaunch = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -103,16 +124,42 @@ function Launcher({
   const filteredApps = useMemo(() => {
     if (page !== 'apps') return [];
     const search = query.toLocaleLowerCase();
-    return sortApps(
+    return orderApps(
       inventory.apps.filter(
         (app) =>
           hiddenIds.has(app.id) === showHidden &&
           (!category || app.category === category) &&
           app.title.toLocaleLowerCase().includes(search),
       ),
-      favoriteIds,
+      {
+        sort: preferences.appSort,
+        favorites: favoriteIds,
+        recent: preferences.recent,
+        usage: preferences.usage,
+      },
     );
-  }, [page, inventory.apps, hiddenIds, showHidden, category, query, favoriteIds]);
+  }, [
+    page,
+    inventory.apps,
+    hiddenIds,
+    showHidden,
+    category,
+    query,
+    favoriteIds,
+    preferences.appSort,
+    preferences.recent,
+    preferences.usage,
+  ]);
+  // Recent apps for the Home row: most-recent first, excluding favorites (already
+  // shown above), hidden and uninstalled apps.
+  const recentApps = useMemo(
+    () =>
+      preferences.recent.flatMap((id) => {
+        const app = appMap.get(id);
+        return app && !hiddenIds.has(id) && !favoriteIds.includes(id) ? [app] : [];
+      }),
+    [preferences.recent, appMap, hiddenIds, favoriteIds],
+  );
 
   const notify = useCallback((text: string, isError = false) => {
     clearTimeout(toastTimer.current);
@@ -212,6 +259,7 @@ function Launcher({
           setPreferences((current) => ({
             ...current,
             recent: [app.id, ...current.recent.filter((id) => id !== app.id)].slice(0, 12),
+            usage: { ...current.usage, [app.id]: (current.usage[app.id] ?? 0) + 1 },
           }));
       } catch (error) {
         notify(error instanceof Error ? error.message : t('appOpenError'), true);
@@ -228,6 +276,32 @@ function Launcher({
       if (!reordering) setOptionsApp(app);
     },
     [reordering],
+  );
+
+  const onRunShortcut = useCallback(
+    async (shortcut: Shortcut) => {
+      if (pendingLaunch.current || runningShortcut) return;
+      if (!isTV()) {
+        notify(t('desktopPreview', { app: shortcut.name }));
+        return;
+      }
+      pendingLaunch.current = true;
+      setRunningShortcut(shortcut.id);
+      try {
+        await runShortcut(shortcut, {
+          launch: launchApp,
+          system: systemLuna,
+          wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        });
+        notify(t('shortcutDone', { name: shortcut.name }));
+      } catch (error) {
+        notify(error instanceof Error ? error.message : t('shortcutError'), true);
+      } finally {
+        pendingLaunch.current = false;
+        setRunningShortcut(null);
+      }
+    },
+    [notify, runningShortcut, t],
   );
   const startReordering = useCallback((app: TVApp) => setReordering(app.id), []);
   const shiftFavorite = useCallback(
@@ -558,6 +632,54 @@ function Launcher({
                   </div>
                 )}
               </section>
+              {preferences.showRecent && recentApps.length ? (
+                <section className="recent-section" aria-labelledby="recent-heading">
+                  <div className="section-heading">
+                    <h2 id="recent-heading">{t('recent')}</h2>
+                  </div>
+                  <div
+                    className={`app-grid recent-grid${preferences.showHomeAppNames ? '' : ' hide-app-labels'}`}
+                  >
+                    {recentApps.map((app) =>
+                      renderTile(app, 'recent', favoriteIds.includes(app.id)),
+                    )}
+                  </div>
+                </section>
+              ) : null}
+              {preferences.shortcuts.length ? (
+                <section className="shortcuts-section" aria-labelledby="shortcuts-heading">
+                  <div className="section-heading">
+                    <h2 id="shortcuts-heading">{t('shortcuts')}</h2>
+                  </div>
+                  <div className="shortcut-grid">
+                    {preferences.shortcuts.map((shortcut) => (
+                      <button
+                        key={shortcut.id}
+                        className="shortcut-tile"
+                        data-focusable={`shortcut-${shortcut.id}`}
+                        aria-label={t('runShortcut', { name: shortcut.name })}
+                        onPointerEnter={(event) => {
+                          if (event.pointerType === 'mouse')
+                            event.currentTarget.focus({ preventScroll: true });
+                        }}
+                        onClick={() => void onRunShortcut(shortcut)}
+                      >
+                        <span className="shortcut-icon" aria-hidden="true">
+                          {runningShortcut === shortcut.id ? (
+                            <LoaderCircle className="spin" size={20} />
+                          ) : (
+                            <Zap size={20} />
+                          )}
+                        </span>
+                        <span className="shortcut-name">{shortcut.name}</span>
+                        <span className="shortcut-count">
+                          {t('stepCount', { count: shortcut.steps.length })}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
               {homeInputs.length ? (
                 <section className="home-inputs" aria-labelledby="inputs-heading">
                   <div className="section-heading">
@@ -618,6 +740,16 @@ function Launcher({
                     </button>
                   ) : null}
                 </div>
+                <button
+                  className="sort-toggle"
+                  data-focusable="sort"
+                  data-focus-up="nav-apps"
+                  aria-label={t('sortBy', { mode: t(sortLabelKey[preferences.appSort]) })}
+                  onClick={() => update({ appSort: nextSort(preferences.appSort) })}
+                >
+                  <ArrowDownUp size={16} />
+                  <span>{t(sortLabelKey[preferences.appSort])}</span>
+                </button>
                 <label className="search-field">
                   <Search size={21} />
                   <input
@@ -690,6 +822,7 @@ function Launcher({
           {page === 'settings' ? (
             <Settings
               preferences={preferences}
+              apps={inventory.apps}
               inputs={inventory.inputs}
               inputsLoading={loading}
               inputsWarning={inventory.warnings[0]}
@@ -747,7 +880,10 @@ function Launcher({
               )}
             </div>
             {page === 'settings' ? (
-              <span className="settings-version" aria-label={`${appinfo.title} version ${appinfo.version}`}>
+              <span
+                className="settings-version"
+                aria-label={`${appinfo.title} version ${appinfo.version}`}
+              >
                 v{appinfo.version}
               </span>
             ) : null}

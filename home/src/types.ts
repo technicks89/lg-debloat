@@ -13,6 +13,36 @@ export type Category = 'Streaming' | 'Music' | 'Gaming' | 'Utilities';
 export type TemperatureUnit = 'celsius' | 'fahrenheit';
 export type Language = 'en' | 'de' | 'zh';
 export type InputVisibility = 'on' | 'off' | 'auto';
+export type AppSort = 'name' | 'recent' | 'used';
+
+// The webOS picture modes shortcuts can select. Availability varies by model.
+export type PictureMode = 'normal' | 'vivid' | 'cinema' | 'game' | 'sports' | 'filmMaker' | 'eco';
+export const PICTURE_MODES: readonly PictureMode[] = [
+  'normal',
+  'vivid',
+  'cinema',
+  'game',
+  'sports',
+  'filmMaker',
+  'eco',
+];
+
+// One action in an automation shortcut. 'launch' and 'input' use the same
+// app-manager bridge as normal launches; 'volume' and 'picture' go through the
+// elevated Homebrew exec path; 'delay' pauses between steps.
+export type ShortcutStep =
+  | { kind: 'launch'; appId: string }
+  | { kind: 'input'; inputId: string }
+  | { kind: 'volume'; value: number }
+  | { kind: 'picture'; mode: PictureMode }
+  | { kind: 'delay'; seconds: number };
+export type ShortcutStepKind = ShortcutStep['kind'];
+
+export interface Shortcut {
+  id: string;
+  name: string;
+  steps: ShortcutStep[];
+}
 
 export interface TVApp {
   id: string;
@@ -34,6 +64,10 @@ export interface Preferences {
   favorites: string[] | null;
   hidden: string[];
   recent: string[];
+  usage: Record<string, number>;
+  appSort: AppSort;
+  showRecent: boolean;
+  shortcuts: Shortcut[];
   wallpaper: Wallpaper;
   reducedMotion: boolean;
   clock24: boolean;

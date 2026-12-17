@@ -127,6 +127,31 @@ export async function loadInventory(): Promise<Inventory> {
   };
 }
 
+// Run a luna call that the app's own ACGs don't cover (volume, picture mode)
+// as root through the elevated Homebrew exec service, the same path used to read
+// the inventory. Used by automation shortcuts. Verify each URI on the TV.
+export async function systemLuna(uri: string, payload: Record<string, unknown>): Promise<void> {
+  if (!isTV()) return;
+  if (!/^luna:\/\/[\w./-]+$/.test(uri)) throw new Error('Unsupported system action.');
+  const request = `${uri} ${JSON.stringify(JSON.stringify(payload))}`;
+  const command = `if [ "$(id -u)" = "0" ]; then /usr/bin/luna-send -n 1 -w 4000 ${request}; else printf '%s\\n' '{"returnValue":false,"errorText":"Homebrew Channel needs root access."}'; fi`;
+  const envelope = await nativeCall('luna://org.webosbrew.hbchannel.service/exec', { command });
+  if (
+    [envelope.returnCode, envelope.exitCode].some(
+      (code) => code !== undefined && code !== 0 && code !== '0',
+    ) ||
+    envelope.error ||
+    envelope.stderrString
+  )
+    throw new Error('Homebrew Channel could not run this action. Check its root status.');
+  const response =
+    typeof envelope.stdoutString === 'string' && envelope.stdoutString.trim()
+      ? JSON.parse(envelope.stdoutString)
+      : null;
+  if (response && response.returnValue === false)
+    throw new Error(typeof response.errorText === 'string' ? response.errorText : 'Action failed.');
+}
+
 export async function launchApp(id: string): Promise<void> {
   if (!validAppId(id)) throw new Error('This app has an invalid identifier.');
   if (!isTV()) return;

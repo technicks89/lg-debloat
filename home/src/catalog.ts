@@ -1,4 +1,4 @@
-import type { TVApp, TVInput, Category } from './types';
+import type { AppSort, TVApp, TVInput, Category } from './types';
 import appinfo from '../appinfo.json';
 
 // This Home, the earlier lg-debloat Home and Luma: never list a launcher inside itself.
@@ -134,6 +134,37 @@ export function sortApps(apps: TVApp[], favorites: readonly string[]): TVApp[] {
     if (first !== undefined) return -1;
     if (second !== undefined) return 1;
     return a.title.localeCompare(b.title);
+  });
+}
+
+// Order the app library for the drawer. 'name' keeps favorites first then A–Z
+// (the long-standing default); 'recent' and 'used' honor the chosen order and
+// fall back to A–Z, so the sort intent isn't overridden by favorites.
+export function orderApps(
+  apps: TVApp[],
+  options: {
+    sort: AppSort;
+    favorites: readonly string[];
+    recent: readonly string[];
+    usage: Readonly<Record<string, number>>;
+  },
+): TVApp[] {
+  if (options.sort === 'name') return sortApps(apps, options.favorites);
+  const byName = (a: TVApp, b: TVApp) => a.title.localeCompare(b.title);
+  if (options.sort === 'recent') {
+    const ranks = new Map(options.recent.map((id, index) => [id, index]));
+    return [...apps].sort((a, b) => {
+      const first = ranks.get(a.id);
+      const second = ranks.get(b.id);
+      if (first !== undefined && second !== undefined) return first - second;
+      if (first !== undefined) return -1;
+      if (second !== undefined) return 1;
+      return byName(a, b);
+    });
+  }
+  return [...apps].sort((a, b) => {
+    const diff = (options.usage[b.id] ?? 0) - (options.usage[a.id] ?? 0);
+    return diff !== 0 ? diff : byName(a, b);
   });
 }
 

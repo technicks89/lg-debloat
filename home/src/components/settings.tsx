@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   Clock3,
+  History,
   Languages,
   MapPin,
   RefreshCw,
@@ -11,13 +12,14 @@ import {
 } from 'lucide-react';
 import { WeatherSettings } from './weather-settings';
 import { InputSettings, InputVisibilitySettings } from './input-settings';
-import type { Language, Preferences, TVInput } from '../types';
+import { ShortcutSettings } from './shortcut-settings';
+import type { Language, Preferences, TVApp, TVInput } from '../types';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { wallpapers, wallpaperThumbnail } from '../wallpapers';
 import { useTranslation, wallpaperLabel } from '../i18n';
 import { getInputVisibility } from '../inputs';
 
-type SettingsSection = 'interface' | 'background' | 'weather' | 'inputs';
+type SettingsSection = 'interface' | 'background' | 'weather' | 'inputs' | 'shortcuts';
 type SettingsSubpage =
   'language' | 'weather-location' | 'temperature' | 'clock-format' | 'input-visibility';
 
@@ -39,6 +41,7 @@ const subscribeGalleryLayout = (onChange: () => void) => {
 
 interface Props {
   preferences: Preferences;
+  apps: TVApp[];
   inputs: TVInput[];
   inputsLoading: boolean;
   inputsWarning?: string;
@@ -48,6 +51,7 @@ interface Props {
 
 export function Settings({
   preferences,
+  apps,
   inputs,
   inputsLoading,
   inputsWarning,
@@ -163,7 +167,7 @@ export function Settings({
     document.addEventListener('keydown', onBack);
     return () => document.removeEventListener('keydown', onBack);
   }, [section, subpage, subpageReturnFocus]);
-  const sectionOrder = ['interface', 'background', 'weather', 'inputs'] as const;
+  const sectionOrder = ['interface', 'background', 'weather', 'inputs', 'shortcuts'] as const;
   const sectionTitle = (id: (typeof sectionOrder)[number]) => t(id);
   const enterSection = (next: (typeof sectionOrder)[number]) => {
     setSection(next);
@@ -178,12 +182,16 @@ export function Settings({
     background: `wallpaper-${preferences.wallpaper}`,
     weather: 'setting-show-weather',
     inputs: inputs[0] ? `setting-input-${inputs[0].id}` : 'setting-inputs-refresh',
+    shortcuts: preferences.shortcuts[0]
+      ? `shortcut-edit-${preferences.shortcuts[0].id}`
+      : 'shortcut-add',
   };
   const sectionNext = {
     interface: 'background',
     background: 'weather',
     weather: 'inputs',
-    inputs: 'interface',
+    inputs: 'shortcuts',
+    shortcuts: 'interface',
   };
   return (
     <section className="settings-page" aria-label={t('settingsRegion')}>
@@ -293,7 +301,7 @@ export function Settings({
                   role="switch"
                   aria-checked={preferences.showHomeAppNames}
                   data-focusable="setting-home-app-names"
-                  data-focus-down="setting-clock-format"
+                  data-focus-down="setting-recent"
                   onClick={() => onUpdate({ showHomeAppNames: !preferences.showHomeAppNames })}
                 >
                   <Type />
@@ -305,9 +313,27 @@ export function Settings({
                   </span>
                 </button>
                 <button
+                  className="setting-row"
+                  role="switch"
+                  aria-checked={preferences.showRecent}
+                  data-focusable="setting-recent"
+                  data-focus-up="setting-home-app-names"
+                  data-focus-down="setting-clock-format"
+                  onClick={() => onUpdate({ showRecent: !preferences.showRecent })}
+                >
+                  <History />
+                  <span>
+                    <strong>{t('showRecent')}</strong>
+                    <small>{t('showRecentHint')}</small>
+                  </span>
+                  <span className="setting-state" aria-hidden="true">
+                    {t(preferences.showRecent ? 'stateOn' : 'stateOff')}
+                  </span>
+                </button>
+                <button
                   className="setting-row settings-list-item"
                   data-focusable="setting-clock-format"
-                  data-focus-up="setting-home-app-names"
+                  data-focus-up="setting-recent"
                   data-focus-down="setting-motion"
                   onClick={() =>
                     openSubpage(
@@ -487,6 +513,14 @@ export function Settings({
                   `setting-input-${input.id}`,
                 );
               }}
+            />
+          ) : null}
+          {!subpage && section === 'shortcuts' ? (
+            <ShortcutSettings
+              shortcuts={preferences.shortcuts}
+              apps={apps}
+              inputs={inputs}
+              onUpdate={(shortcuts) => onUpdate({ shortcuts })}
             />
           ) : null}
           {subpage ? (

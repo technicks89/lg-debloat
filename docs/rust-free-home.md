@@ -30,8 +30,14 @@ the same license, with credits kept in `home/assets.md`.
    restore the earlier `org.example.minimalhome`. Lint, typecheck, 17 unit tests, 81 browser tests,
    36 Python tests and the TV build pass. Still to do: install, Home key, long press, boot hook,
    app launches and restore on the reference TV, then a new TV screenshot for the README.
-3. **Recents and shortcuts.** Recent-app switching, app drawer customization, automation shortcuts.
-   Web app only.
+3. **Recents and shortcuts** (code done; TV check pending). Web app only. A toggleable "Recent"
+   row on Home (the last 12 opened apps, favorites excluded); an app-drawer sort control (A–Z,
+   Recently used, Most used), backed by per-app launch counts; and multi-step automation shortcuts
+   (open app, switch input, set volume, set picture mode, wait), run from a Home row and built in
+   Settings → Shortcuts. Launch/input steps reuse the app-manager bridge; volume/picture steps go
+   through the Homebrew exec path and still need on-TV verification of their luna URIs
+   (`luna://audio/setVolume`, `com.webos.settingsservice` picture mode). Lint, typecheck, 26 unit
+   tests, 85 browser tests and the TV build pass.
 4. **Widgets and photo backgrounds.** Movable greeting, stock and crypto widgets (choose keyless
    APIs and add them to the Content Security Policy), your own photos as rotating backgrounds.
    Photos from USB or upload need the stage 5 service for file access.

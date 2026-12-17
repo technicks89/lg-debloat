@@ -35,6 +35,17 @@ has no Rust in the app or its build.
 The screenshots come from Luma 1.1.1 and show its layout. The Settings header now reads "Home
 settings".
 
+## Recents, sorting and shortcuts
+
+- **Recent apps**: a "Recent" row on Home lists the apps you opened most recently. Turn it off in
+  **Settings → General → Recent apps row**.
+- **Sort the drawer**: the Apps page has a sort control, **A–Z**, **Recently used** or **Most
+  used** (by how often you open each app).
+- **Shortcuts**: build multi-step shortcuts in **Settings → Shortcuts** and run them from the Home
+  screen. A step can open an app, switch an input, set the volume, set a picture mode, or wait.
+  Open-app and switch-input steps use the normal launch path; volume and picture-mode steps run
+  through Homebrew Channel and are still being verified on hardware.
+
 ## Inputs on Home
 
 Open **Settings → Inputs** and select an input to choose when it appears on Home:

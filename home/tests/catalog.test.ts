@@ -5,8 +5,10 @@ import {
   defaultFavorites,
   normalizeApps,
   normalizeInputs,
+  orderApps,
   sortApps,
 } from '../src/catalog.ts';
+import type { TVApp } from '../src/types.ts';
 import { parsePreferences } from '../src/storage.ts';
 import { nextFocus, type FocusRect } from '../src/navigation.ts';
 
@@ -109,6 +111,49 @@ test('corrupt or foreign preferences recover, while intentionally empty favorite
   assert.deepEqual(value.recent, ['netflix']);
   assert.deepEqual(value.hidden, ['foo']);
   assert.equal(value.clock24, false);
+});
+
+test('stage 3 preferences default safely and validate stored values', () => {
+  const d = parsePreferences('{"version":1}');
+  assert.equal(d.appSort, 'name');
+  assert.equal(d.showRecent, true);
+  assert.deepEqual(d.usage, {});
+  assert.deepEqual(d.shortcuts, []);
+  const v = parsePreferences(
+    JSON.stringify({
+      version: 1,
+      appSort: 'used',
+      showRecent: false,
+      usage: { netflix: 3, 'bad;id': 9, plex: -1, hulu: 2.7 },
+      shortcuts: [{ id: 's1', name: 'Night', steps: [{ kind: 'launch', appId: 'plex' }] }],
+    }),
+  );
+  assert.equal(v.appSort, 'used');
+  assert.equal(v.showRecent, false);
+  assert.deepEqual(v.usage, { netflix: 3, hulu: 3 });
+  assert.equal(v.shortcuts.length, 1);
+  assert.equal(parsePreferences('{"version":1,"appSort":"weird"}').appSort, 'name');
+});
+
+test('orderApps sorts by name, recent, or usage', () => {
+  const apps: TVApp[] = [
+    { id: 'c', title: 'Cee', category: 'Streaming', brand: 'x' },
+    { id: 'a', title: 'Aay', category: 'Streaming', brand: 'x' },
+    { id: 'b', title: 'Bee', category: 'Streaming', brand: 'x' },
+  ];
+  const opts = { favorites: ['b'], recent: ['c', 'a'], usage: { a: 5, b: 1 } };
+  assert.deepEqual(
+    orderApps(apps, { sort: 'name', ...opts }).map((a) => a.id),
+    ['b', 'a', 'c'], // favorite first, then A–Z
+  );
+  assert.deepEqual(
+    orderApps(apps, { sort: 'recent', ...opts }).map((a) => a.id),
+    ['c', 'a', 'b'], // recent order, then the rest A–Z
+  );
+  assert.deepEqual(
+    orderApps(apps, { sort: 'used', ...opts }).map((a) => a.id),
+    ['a', 'b', 'c'], // highest usage first, then A–Z
+  );
 });
 
 test('D-pad navigation prefers the current row and nearest aligned column', () => {

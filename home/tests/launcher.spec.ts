@@ -657,6 +657,8 @@ test('Settings sidebar and content support remote navigation and persistent pref
   await page.locator('[data-focusable="settings-section-interface"]').click();
   await expect(page.locator('[data-focusable="setting-home-app-names"]')).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(page.locator('[data-focusable="setting-recent"]')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(page.locator('[data-focusable="setting-clock-format"]')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('[data-focusable="clock-format-option-12"]')).toBeFocused();
@@ -1559,4 +1561,97 @@ test('app actions close immediately, keep favorites first, and filter hidden app
   await expect(browser.locator('.favorite-badge')).toHaveCount(0);
   favorites = await readFavoriteOrder();
   expect((await readLibraryOrder()).slice(0, favorites.length)).toEqual(favorites);
+});
+
+test('recent apps row shows seeded apps and can be turned off in Settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'luma.preferences.v1',
+      JSON.stringify({ version: 1, recent: ['spotify-beehive', 'org.jellyfin.webos'] }),
+    );
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Recent', exact: true })).toBeVisible();
+  const recentSpotify = page.locator('.recent-grid [data-app-id="spotify-beehive"]');
+  await expect(recentSpotify).toBeVisible();
+  // Turn the row off in Settings → General.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('switch', { name: /Recent apps row/ }).click();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Recent', exact: true })).toHaveCount(0);
+});
+
+test('the Apps drawer sort control cycles and reorders the library', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'luma.preferences.v1',
+      JSON.stringify({
+        version: 1,
+        favorites: [],
+        recent: ['org.xbmc.kodi'],
+        usage: { 'com.limelight.webos': 20 },
+      }),
+    );
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Apps', exact: true }).click();
+  const sort = page.getByRole('button', { name: /^Sort:/ });
+  await expect(sort).toHaveText(/A–Z/);
+  const firstTile = page.locator('.library-grid [data-app-id]').first();
+  // Recent sort floats the most-recently used app to the front.
+  await sort.click();
+  await expect(sort).toHaveText(/Recent/);
+  await expect(firstTile).toHaveAttribute('data-app-id', 'org.xbmc.kodi');
+  // Most used sort floats the highest usage count to the front.
+  await sort.click();
+  await expect(sort).toHaveText(/Most used/);
+  await expect(firstTile).toHaveAttribute('data-app-id', 'com.limelight.webos');
+  await sort.click();
+  await expect(sort).toHaveText(/A–Z/);
+});
+
+test('a seeded shortcut runs from the Home screen', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'luma.preferences.v1',
+      JSON.stringify({
+        version: 1,
+        shortcuts: [
+          {
+            id: 'sc-test',
+            name: 'Movie night',
+            steps: [
+              { kind: 'picture', mode: 'cinema' },
+              { kind: 'launch', appId: 'plex' },
+            ],
+          },
+        ],
+      }),
+    );
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Shortcuts', exact: true })).toBeVisible();
+  const run = page.getByRole('button', { name: 'Run Movie night', exact: true });
+  await expect(run).toBeVisible();
+  await run.click();
+  await expect(page.getByRole('status')).toContainText('Desktop preview');
+  await expect(page.getByRole('status')).toContainText('Movie night');
+});
+
+test('a shortcut can be created in Settings and appears on Home', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+  await expect(page.getByText('No shortcuts yet.')).toBeVisible();
+  await page.locator('[data-focusable="shortcut-add"]').click();
+  await page.locator('[data-focusable="shortcut-name"]').fill('Evening');
+  await page.locator('[data-focusable="add-step-launch"]').click();
+  await page.locator('[data-focusable="add-step-delay"]').click();
+  await expect(page.locator('.shortcut-step')).toHaveCount(2);
+  await page.locator('[data-focusable="shortcut-save"]').click();
+  // Back to the list, the new shortcut is there.
+  await expect(page.getByRole('button', { name: 'Edit Evening', exact: true })).toBeVisible();
+  // And it shows on Home.
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Run Evening', exact: true })).toBeVisible();
 });
