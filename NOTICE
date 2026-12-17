@@ -18,3 +18,8 @@ https://github.com/rorygallagher2024/glasshouse/blob/6ffc51445095ac0cbc891291ac3
 The small filter in this repository is independently written.
 
 The package icon is generated from original geometric drawing code.
+
+The home/ folder is derived from Luma (https://github.com/ecklf/lg-luma), web version 1.1.1
+(commit 5eb848473e8e), Copyright (c) 2026 Luma contributors, MIT License. Luma's license is
+kept in home/license and its third-party asset credits in home/assets.md. Later Luma releases
+are written in Rust; this project uses none of that code and has no Rust components.
