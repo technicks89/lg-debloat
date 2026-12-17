@@ -40,15 +40,14 @@ Refresh-Path
 & {
     $nodeReady = $false
     if (Get-Command node.exe -ErrorAction SilentlyContinue) {
-        & node.exe -e 'process.exit(parseInt(process.versions.node,10) >= 20 ? 0 : 1)'
+        & node.exe -e 'process.exit(parseInt(process.versions.node,10) >= 22 ? 0 : 1)'
         $nodeReady = $LASTEXITCODE -eq 0
     }
     if (-not $nodeReady -or -not (Get-Command npm.cmd -ErrorAction SilentlyContinue)) {
         Install-WingetPackage 'OpenJS.NodeJS.LTS'
         Refresh-Path
     }
-    if (-not (Get-Command ares-package -ErrorAction SilentlyContinue) -or
-        -not (Get-Command ares-setup-device -ErrorAction SilentlyContinue) -or
+    if (-not (Get-Command ares-setup-device -ErrorAction SilentlyContinue) -or
         -not (Get-Command ares-novacom -ErrorAction SilentlyContinue)) {
         & npm.cmd install -g '@webos-tools/cli'
         if ($LASTEXITCODE -ne 0) { throw 'webOS CLI installation failed.' }

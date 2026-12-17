@@ -1,12 +1,12 @@
 # LG webOS Debloat
 
-Reduce LG promotions and unnecessary app preloading on a rooted LG TV. Keep Plex, YouTube, TV inputs, Settings and Homebrew. Optionally install a simple replacement Home screen.
+Reduce LG promotions and unnecessary app preloading on a rooted LG TV. Keep Plex, YouTube, TV inputs, Settings and Homebrew. Optionally install a replacement Home screen.
 
 For basic steps EVERYONE can take use <https://cleanyour.tv/> - It has fantastic step by step features to remove off ANY AND ALL TVS!
 
 No firmware flashing, app-directory deletion, or third-party in-stream ad blocking. Changes are limited to recognized capabilities and recorded for restore.
 
-![Custom Home on the reference LG webOS TV](docs/screenshots/custom-home.png)
+![Custom Home (desktop preview): favorites and inputs over a wallpaper](home/docs/home.png)
 
 ## 1. Requirements
 
@@ -41,11 +41,11 @@ sh requirements.sh --host tv
 
 Both install Python 3.9+, Git, OpenSSH client, Node.js/npm and webOS CLI, then
 launch the TV setup wizard. Windows requires winget (Microsoft App Installer).
-On Linux x64/ARM64, an older distro Node gets a checksum-verified Node 24
+On Linux x64/ARM64, a distro Node older than 22 gets a checksum-verified Node 24
 installation under `~/.local/share/lg-debloat/node`; follow the printed PATH
 command for later custom Home builds. Run `sh requirements.sh` as your normal
 user; it requests sudo only for system packages.
-Add `--custom-home` to check custom Home packaging tools. The Python wizard remains available
+Add `--custom-home` to check the tools that build custom Home. The Python wizard remains available
 as `python3 requirements.py --host tv` for computers already set up.
 
 For initial Developer Mode access, the wizard can run `ares-setup-device` and
@@ -101,17 +101,17 @@ python3 lg-debloat.py apply --host tv --profile minimal --dry-run
 
 ### Optional: custom Home
 
-For a launcher with YouTube, Plex, HDMI 1-3, Live TV, AV and Component, install the current LG CLI and preview the combined cleanup:
+Custom Home is a full launcher built from [Luma](https://github.com/ecklf/lg-luma) 1.1.1: your installed apps with favorites you can reorder or hide, an app library, connected inputs, a clock, optional weather and a choice of wallpapers. Preview it with the cleanup:
 
 ```sh
-npm install -g @webos-tools/cli
-python3 tools/download-backgrounds.py
 python3 lg-debloat.py plan --host tv --profile minimal --custom-home
 ```
 
-The background download is optional: Home works with a dark fallback. The seven checksum-pinned public-domain photos rotate daily and are bundled offline. Short-press Home opens the custom launcher; hold Home for at least 1.5 seconds to open LG Home. The existing LG Home stays installed.
+Apply builds the app on this computer from `home/`, which needs Node.js 22 or newer. The first build downloads its locked build tools from npm (several hundred MB, kept in `home/node_modules`); nothing is downloaded on the TV. On the TV, Home reads the app list through Homebrew Channel, which must be version 0.8.0 or newer with root status OK. Weather is off until you choose a location in Home's settings; then it contacts Open-Meteo.
 
-The script refuses an unfamiliar key-filter chain or an existing custom Home installation. It recognizes the webOS 5 chain that includes a hotel-mode filter, and places custom Home after it. These input IDs and the long-press fallback are model-dependent.
+Short-press Home opens custom Home; hold Home for at least 1.5 seconds to open LG Home. The existing LG Home stays installed. Add `--home-on-boot` to also open custom Home once, about 25 seconds after a full boot (not after waking from standby).
+
+The script refuses an unfamiliar key-filter chain, an existing custom Home or boot hook, or the earlier lg-debloat 0.2 Home (`org.example.minimalhome`): restore that with its original journal first. It recognizes the webOS 5 chain that includes a hotel-mode filter, and places custom Home after it. The long-press fallback is model-dependent.
 
 ## 3. Apply
 
@@ -121,7 +121,7 @@ Review the plan, then apply using the **same options**. For the default profile:
 python3 lg-debloat.py apply --host tv
 ```
 
-If you planned the minimal/custom Home setup, append `--profile minimal` or `--profile minimal --custom-home` respectively to the apply command.
+If you planned the minimal/custom Home setup, append `--profile minimal` or `--profile minimal --custom-home` (plus `--home-on-boot` if you planned it) to the apply command.
 
 Keep `private/universal-state.json`: the script records original values before changing anything and verifies each write. The journal is private, tied to the TV's verified SSH host key, and never overwritten by a new apply.
 
@@ -159,6 +159,7 @@ The journal is retained after restore. Use a new `--state` path for a later appl
 | `--state private/other-tv.json` | Separate journals for different TVs or runs; use the same path for status/restore. |
 | `--identity PATH`, `--known-hosts PATH` | Use explicit SSH key and trusted-host files. |
 | `--region REGION_NAME` | Choose a verified existing regional block-list file when discovery finds several. |
+| `--home-on-boot` | With `--custom-home`: open custom Home once after each full boot. Restore removes the boot hook. |
 | `--disable-auto-power-sync` | Disable HDMI-linked power control (all HDMI devices), without changing SIMPLINK. |
 | `--block-updates` | Optional Homebrew update-host blocking on reboot; if requested, verified last. Also prevents normal firmware security fixes. Homebrew 0.8.0+ also turns off LG's automatic software updates; the original setting is recorded and put back by restore. |
 
@@ -174,10 +175,10 @@ The [standalone v0.1 release](https://github.com/ChrisTitusTech/lg-debloat/relea
 sh tools/check.sh
 ```
 
-The checks use local fixtures, and also build a Home IPK if `ares-package` is available. See the [development requirements](docs/reference.md#development-and-privacy).
+The checks use local fixtures. Once `home/node_modules` exists (run `npx pnpm@10.34.5 install` in `home/`), they also lint, typecheck and unit-test Home and build its IPK. See the [development requirements](docs/reference.md#development-and-privacy).
 
 Validated on a 2019-era webOS 4.x TV. Some changes reset after reboot;
-full live restore and fresh custom Home installation remain unverified.
+full live restore and installing the Luma-based custom Home on a TV remain unverified.
 No measured speedup or universal compatibility is claimed.
 
 See the single [reference guide](docs/reference.md) for manual firmware-specific overlays, AirPlay/optional apps, updates, backups, build steps, recovery and observed results.

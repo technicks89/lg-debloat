@@ -16,7 +16,12 @@ import sys
 import tempfile
 
 VERSION = "0.2"
-HOME_ID = "org.example.minimalhome"
+HOME_ID = "io.github.technicks89.home"
+# Home app installed by lg-debloat 0.2; journals without an "id" refer to it.
+LEGACY_HOME_ID = "org.example.minimalhome"
+HOME_APP_DIR = "/media/developer/apps/usr/palm/applications/" + HOME_ID
+HOME_BOOT_HOOK = "/var/lib/webosbrew/init.d/65-lg-debloat-home"
+HOME_BOOT_TARGET = HOME_APP_DIR + "/autostart.sh"
 STOCK_HOME_ID = "com.webos.app.home"
 HOME_CONFIG = "com.webos.service.config"
 HOME_CHAIN = "com.webos.surfacemanager.keyFilters"
@@ -44,6 +49,7 @@ PROTECTED = {
     "org.webosbrew.hbchannel",
     "com.palmdts.devmode",
     HOME_ID,
+    LEGACY_HOME_ID,
     "youtube.leanback.v4",
     "cdp-30",
 }
@@ -385,6 +391,28 @@ class SSH:
                 value,
             )
 
+    def read_boot_hook(self):
+        result = self.run(
+            f'set -eu; h={HOME_BOOT_HOOK}; if [ -L "$h" ]; then printf "link\\n"; '
+            'readlink "$h"; elif [ -e "$h" ]; then printf "other\\n"; fi'
+        ).strip()
+        if not result:
+            return None
+        kind, _, target = result.partition("\n")
+        if kind != "link" or not target:
+            raise Failure(HOME_BOOT_HOOK + " exists and is not a boot-hook link")
+        return target
+
+    def write_boot_hook(self, target):
+        if target is None:
+            self.run(f'set -eu; h={HOME_BOOT_HOOK}; test -L "$h"; rm -f "$h"')
+        else:
+            self.run(
+                f"set -eu; h={HOME_BOOT_HOOK}; t={shlex.quote(target)}; "
+                'test -f "$t"; chmod 755 "$t"; mkdir -p "$(dirname "$h")"; '
+                'test ! -e "$h"; test ! -L "$h"; ln -s "$t" "$h"'
+            )
+
     def read_file(self, path):
         path = validated_path(path)
         raw = self.run(
@@ -504,7 +532,7 @@ class Device:
             r = self.remote.luna("org.webosbrew.hbchannel.service/getConfiguration", {})
             return r.get("blockUpdates") if r.get("returnValue") is True else None
         if kind == "home-app":
-            home = self.apps().get(HOME_ID)
+            home = self.apps().get(change.get("id", LEGACY_HOME_ID))
             if home is None:
                 return None
             if not isinstance(home.get("version"), str):
@@ -514,6 +542,8 @@ class Device:
             return self.remote.read_home_filter()
         if kind == "home-routing":
             return self.home_chain()
+        if kind == "home-boot":
+            return self.remote.read_boot_hook()
         raise Failure("Unknown operation kind")
 
     def write(self, change, value):
@@ -522,9 +552,17 @@ class Device:
             self.remote.write_file(change["path"], value)
             return
         if kind == "home-app":
+            app_id = change.get("id", LEGACY_HOME_ID)
             if value is None:
                 self.check_home_unrouted()
-                self.remote.installer_request("remove", {"id": HOME_ID}, 31)
+                if self.remote.read_boot_hook() is not None:
+                    raise Failure("Remove the custom Home boot hook before removing Home")
+                self.remote.installer_request("remove", {"id": app_id}, 31)
+            elif app_id != HOME_ID:
+                raise Failure(
+                    "This journal installed an earlier custom Home; restore it, "
+                    "then apply --custom-home again"
+                )
             elif self.home_package is None:
                 raise Failure("Custom Home package is missing")
             else:
@@ -534,6 +572,9 @@ class Device:
             if value is None:
                 self.check_home_unrouted()
             self.remote.write_home_filter(value)
+            return
+        if kind == "home-boot":
+            self.remote.write_boot_hook(value)
             return
         if kind == "setting":
             uri = "com.webos.settingsservice/setSystemSettings"
@@ -563,10 +604,15 @@ def checkout_path():
     return Path(__file__).resolve().parent
 
 
-def plan_home(device, apps):
+def plan_home(device, apps, on_boot=False):
     if HOME_ID in apps:
         raise Failure(
             "Custom Home is already installed; use its original journal or manual rollback"
+        )
+    if LEGACY_HOME_ID in apps:
+        raise Failure(
+            "The earlier custom Home (" + LEGACY_HOME_ID + ") is installed; "
+            "restore it with its original journal first"
         )
     if STOCK_HOME_ID not in apps:
         raise Failure(
@@ -587,10 +633,13 @@ def plan_home(device, apps):
         raise Failure(
             "Custom Home filter file already exists; use its original recovery journal"
         )
+    if on_boot and device.remote.read_boot_hook() is not None:
+        raise Failure(HOME_BOOT_HOOK + " already exists; no changes made")
 
     root = checkout_path()
     try:
-        app = json.loads((root / "app/appinfo.json").read_text())
+        app = json.loads((root / "home/appinfo.json").read_text())
+        package = json.loads((root / "home/package.json").read_text())
         filter_source = (root / "tv/home/home-keyfilter.js").read_text()
     except FileNotFoundError as exc:
         raise Failure(
@@ -601,13 +650,30 @@ def plan_home(device, apps):
         app.get("id") != HOME_ID
         or not isinstance(version, str)
         or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+        or package.get("version") != version
+        or "'" + HOME_ID + "'" not in filter_source
     ):
         raise Failure("Unexpected custom Home app metadata")
     entry = {"file": HOME_FILTER, "handler": HOME_HANDLER}
-    return [
+    changes = [
         dict(
-            kind="home-app", before=None, after=version, label="Install custom Home app"
-        ),
+            kind="home-app",
+            id=HOME_ID,
+            before=None,
+            after=version,
+            label="Install custom Home app",
+        )
+    ]
+    if on_boot:
+        changes.append(
+            dict(
+                kind="home-boot",
+                before=None,
+                after=HOME_BOOT_TARGET,
+                label="Open custom Home once after a full boot",
+            )
+        )
+    return changes + [
         dict(
             kind="home-filter",
             before=None,
@@ -623,40 +689,55 @@ def plan_home(device, apps):
     ]
 
 
-def build_home(version):
-    packager = shutil.which("ares-package")
-    if packager is None:
-        raise Failure("Install ares-package to build custom Home")
-    root = checkout_path()
-    with tempfile.TemporaryDirectory(prefix="lg-debloat-build-") as build_dir:
-        build = Path(build_dir)
-        shutil.copytree(root / "app", build / "app")
-        if not (build / "app/icon.png").is_file():
-            generator = build / "tools/generate-icon.py"
-            generator.parent.mkdir()
-            shutil.copyfile(root / "tools/generate-icon.py", generator)
-            result = subprocess.run(
-                [sys.executable, str(generator)],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            if result.returncode or not (build / "app/icon.png").is_file():
-                raise Failure("Could not generate the custom Home icon")
-            (build / "app/icon.png").chmod(0o644)
-        result = subprocess.run(
-            [packager, str(build / "app"), "-o", str(build)],
-            capture_output=True,
-            text=True,
-            timeout=60,
+def home_build_command(home):
+    """The pinned pnpm: from PATH when it is that version, else through npx."""
+    manager = json.loads((home / "package.json").read_text()).get("packageManager")
+    match = re.fullmatch(r"pnpm@([0-9]+\.[0-9]+\.[0-9]+)", manager or "")
+    if not match:
+        raise Failure("Unexpected package manager in home/package.json")
+    pnpm = shutil.which("pnpm")
+    if pnpm:
+        found = subprocess.run(
+            [pnpm, "--version"], capture_output=True, text=True, timeout=60
         )
-        package = build / f"{HOME_ID}_{version}_all.ipk"
-        if result.returncode or not package.is_file():
-            raise Failure(
-                "ares-package failed to build the custom Home IPK: "
-                + result.stderr.strip()
-            )
-        return package.read_bytes()
+        if found.returncode == 0 and found.stdout.strip() == match[1]:
+            return [pnpm]
+    npx = shutil.which("npx")
+    if npx is None:
+        raise Failure("Install Node.js 22+ with npm to build custom Home")
+    return [npx, "--yes", "pnpm@" + match[1]]
+
+
+def build_home(version):
+    """Build the Home IPK from home/ with its locked Rust-free toolchain."""
+    node = shutil.which("node")
+    if node is None:
+        raise Failure("Install Node.js 22+ to build custom Home")
+    found = subprocess.run(
+        [node, "-p", "process.versions.node"], capture_output=True, text=True, timeout=30
+    )
+    major = found.stdout.strip().split(".")[0]
+    if found.returncode or not major.isdigit() or int(major) < 22:
+        raise Failure("Custom Home needs Node.js 22 or newer")
+    home = checkout_path() / "home"
+    package = home / "dist" / f"{HOME_ID}_{version}_all.ipk"
+    package.unlink(missing_ok=True)
+    steps = [
+        ("install build tools", home_build_command(home) + ["install", "--frozen-lockfile"], 900),
+        ("build", [node, "tools/build.mjs"], 300),
+        ("package", [node, "tools/package.mjs"], 300),
+    ]
+    for name, command, timeout in steps:
+        print("Custom Home:", name + "...", flush=True)
+        result = subprocess.run(
+            command, cwd=home, capture_output=True, text=True, timeout=timeout
+        )
+        if result.returncode:
+            detail = (result.stderr.strip() or result.stdout.strip())[-2000:]
+            raise Failure(f"Custom Home {name} failed: {detail}")
+    if not package.is_file():
+        raise Failure("Custom Home build produced no IPK")
+    return package.read_bytes()
 
 
 def plan(
@@ -667,13 +748,22 @@ def plan(
     block_updates=False,
     custom_home=False,
     disable_auto_power_sync=False,
+    home_on_boot=False,
 ):
     apps = device.apps()
     changes, notes = [], []
     if custom_home:
-        changes.extend(plan_home(device, apps))
+        changes.extend(plan_home(device, apps, home_on_boot))
         notes.append(
-            "Custom Home opens with the Home button. There is no delayed startup launch."
+            "Custom Home opens with the Home button; hold Home for LG Home."
+            + (
+                " It also opens once, about 25 seconds after a full boot (not after standby)."
+                if home_on_boot
+                else " Add --home-on-boot to also open it after a full boot."
+            )
+        )
+        notes.append(
+            "Custom Home lists apps through Homebrew Channel 0.8.0 or newer with root."
         )
     targets = HIDE + (EXTRAS if profile == "minimal" else [])
     targets = [a for a in targets if a in apps and a not in keep and not protected(a)]
@@ -943,6 +1033,11 @@ def reapply(device, state, dry_run=False, build=None):
         if dry_run:
             print("Would reapply:", change["label"])
             continue
+        if change["kind"] == "home-app" and change.get("id", LEGACY_HOME_ID) != HOME_ID:
+            raise Failure(
+                "This journal installed an earlier custom Home; restore it, "
+                "then apply --custom-home again"
+            )
         if change["kind"] == "home-app" and device.home_package is None:
             device.home_package = build(change["after"])
         if device.read(change) != change["before"]:
@@ -982,6 +1077,11 @@ def main():
         help="Install this checkout's Home launcher and remap a short Home-button press",
     )
     parser.add_argument(
+        "--home-on-boot",
+        action="store_true",
+        help="With --custom-home: also open it once after a full boot",
+    )
+    parser.add_argument(
         "--disable-auto-power-sync",
         action="store_true",
         help="Disable linked HDMI power control without changing SIMPLINK",
@@ -990,6 +1090,8 @@ def main():
     args = parser.parse_args()
     if args.custom_home and args.action not in ("plan", "apply"):
         parser.error("--custom-home is only used with plan or apply")
+    if args.home_on_boot and not args.custom_home:
+        parser.error("--home-on-boot requires --custom-home")
     if args.disable_auto_power_sync and args.action not in ("plan", "apply"):
         parser.error("--disable-auto-power-sync is only used with plan or apply")
     os.umask(0o077)
@@ -1004,6 +1106,7 @@ def main():
                 args.block_updates,
                 custom_home=args.custom_home,
                 disable_auto_power_sync=args.disable_auto_power_sync,
+                home_on_boot=args.home_on_boot,
             )
             for change in changes:
                 print("PLAN:", change["label"])

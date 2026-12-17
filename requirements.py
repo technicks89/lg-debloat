@@ -111,7 +111,7 @@ def main():
     parser.add_argument('--identity', help='Root SSH private key path')
     parser.add_argument('--known-hosts', help='Trusted SSH known_hosts file')
     parser.add_argument('--custom-home', action='store_true',
-                        help='Also check tools needed to package custom Home')
+                        help='Also check tools needed to build custom Home')
     parser.add_argument('--check-only', action='store_true',
                         help='Skip prompts and never open a browser')
     parser.add_argument('--webos', help='LG webOS version, such as 2.0 or 4.5')
@@ -167,15 +167,21 @@ def main():
     print(('MISSING' if failed else 'OK') + ': Python 3.9+')
     commands = ['git', 'ssh', 'ssh-keygen', 'node', 'npm', 'ares-setup-device', 'ares-novacom']
     if args.custom_home:
-        commands += ['ares-package']
+        commands += ['npx']
     for command in commands:
         found = shutil.which(command)
         print(('OK' if found else 'MISSING') + ': ' + command)
         failed |= found is None
+    if args.custom_home and shutil.which('node'):
+        found = subprocess.run([shutil.which('node'), '-p', 'process.versions.node'],
+                               capture_output=True, text=True)
+        major = found.stdout.strip().split('.')[0]
+        ready = found.returncode == 0 and major.isdigit() and int(major) >= 22
+        print(('OK' if ready else 'MISSING') + ': Node.js 22+ for custom Home')
+        failed |= not ready
     print('Install missing Python, Git and OpenSSH using your OS package manager.')
     if args.custom_home:
-        print('Install Node.js/npm, then install the webOS CLI:')
-        print('  npm install -g @webos-tools/cli')
+        print('Custom Home builds with Node.js 22+ and fetches its pinned pnpm through npx.')
     if not args.host and not args.check_only:
         args.host = input('TV IP address (shown in TV network settings): ').strip().removeprefix('root@')
     if not args.host:

@@ -1,4 +1,8 @@
 import type { TVApp, TVInput, Category } from './types';
+import appinfo from '../appinfo.json';
+
+// This Home, the earlier lg-debloat Home and Luma: never list a launcher inside itself.
+const HIDDEN_HOMES = new Set([appinfo.id, 'org.example.minimalhome', 'com.luma.launcher']);
 
 const identities: { match: RegExp; brand: string; category: Category }[] = [
   {
@@ -62,9 +66,9 @@ export function normalizeApps(raw: unknown): TVApp[] {
         ((entry.visible === false || entry.visible === 'false') && !isLiveTV)
       )
         return [];
-      // Internal services, input stubs and Luma itself aren't applications to put in the library.
+      // Internal services, input stubs and this Home itself aren't applications to put in the library.
       if (
-        entry.id === 'com.luma.launcher' ||
+        HIDDEN_HOMES.has(entry.id) ||
         entry.id === 'com.webos.app.home' ||
         entry.id.startsWith('com.webos.app.hdmi') ||
         entry.id.startsWith('com.webos.app.externalinput.')

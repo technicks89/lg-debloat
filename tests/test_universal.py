@@ -102,7 +102,9 @@ class HomeRemote(Remote):
     def __init__(self):
         super().__init__()
         self.home_version = None
+        self.home_id = m.HOME_ID
         self.filter_source = None
+        self.boot_hook = None
         self.chain = [
             {"handler": "handleScreenSaver", "file": "/stock/screen.js"},
             {"handler": "handleAccessibility", "file": "/stock/access.js"},
@@ -114,7 +116,7 @@ class HomeRemote(Remote):
             result = super().luna(uri, payload)
             result["apps"].append({"id": m.STOCK_HOME_ID})
             if self.home_version is not None:
-                result["apps"].append({"id": m.HOME_ID, "version": self.home_version})
+                result["apps"].append({"id": self.home_id, "version": self.home_version})
             return result
         if uri == m.HOME_CONFIG + "/getConfigs":
             return {
@@ -134,12 +136,20 @@ class HomeRemote(Remote):
         self.writes.append("filter")
         self.filter_source = value
 
+    def read_boot_hook(self):
+        return self.boot_hook
+
+    def write_boot_hook(self, target):
+        self.writes.append("boot")
+        self.boot_hook = target
+
     def install_home(self, package):
         self.writes.append("install")
+        self.home_id = m.HOME_ID
         self.home_version = package.decode()
 
     def installer_request(self, method, payload, status):
-        if (method, payload, status) != ("remove", {"id": m.HOME_ID}, 31):
+        if (method, payload, status) != ("remove", {"id": self.home_id}, 31):
             raise AssertionError((method, payload, status))
         self.writes.append("remove")
         self.home_version = None
@@ -154,6 +164,7 @@ class Universal(unittest.TestCase):
         for flags in (
             [],
             ["--profile", "minimal", "--custom-home"],
+            ["--custom-home", "--home-on-boot"],
             ["--disable-auto-power-sync", "--block-updates"],
         ):
             with self.subTest(flags=flags), tempfile.TemporaryDirectory() as temp:
@@ -200,38 +211,49 @@ class Universal(unittest.TestCase):
                 self.assertEqual(before, (r.files, r.policies, r.settings, r.chain, r.flag))
                 self.assertIsNone(r.home_version)
                 self.assertIsNone(r.filter_source)
+                self.assertIsNone(r.boot_hook)
                 self.assertTrue(journal.exists())
 
-    @unittest.skipUnless(shutil.which("ares-package"), "webOS CLI not installed")
-    def test_package_build_from_clean_checkout(self):
-        from unittest.mock import patch
+    @unittest.skipUnless(
+        (m.checkout_path() / "home/node_modules").is_dir()
+        and shutil.which("node")
+        and (shutil.which("pnpm") or shutil.which("npx")),
+        "home/ build tools not installed",
+    )
+    def test_package_build_from_checkout(self):
+        import gzip
+        import io
+        import tarfile
 
         root = m.checkout_path()
-        with tempfile.TemporaryDirectory() as temp:
-            checkout = Path(temp)
-            shutil.copytree(
-                root / "app",
-                checkout / "app",
-                ignore=shutil.ignore_patterns("icon.png", "backgrounds"),
+        version = json.loads((root / "home/appinfo.json").read_text())["version"]
+        ipk = m.build_home(version)
+        self.assertTrue(ipk.startswith(b"!<arch>\n"))
+        members, offset = {}, 8
+        while offset + 60 <= len(ipk):
+            name = ipk[offset : offset + 16].decode().strip().rstrip("/")
+            size = int(ipk[offset + 48 : offset + 58])
+            members[name] = ipk[offset + 60 : offset + 60 + size]
+            offset += 60 + size + size % 2
+        with tarfile.open(fileobj=io.BytesIO(members["control.tar.gz"])) as tar:
+            control = next(
+                tar.extractfile(e).read().decode()
+                for e in tar.getmembers()
+                if e.name.endswith("control")
             )
-            (checkout / "tools").mkdir()
-            shutil.copyfile(
-                root / "tools/generate-icon.py", checkout / "tools/generate-icon.py"
-            )
-            version = json.loads((checkout / "app/appinfo.json").read_text())["version"]
-            with patch.object(m, "checkout_path", return_value=checkout):
-                ipk = checkout / f"{m.HOME_ID}_{version}_all.ipk"
-                ipk.write_bytes(m.build_home(version))
-            info = subprocess.run(
-                ["ares-package", "-I", str(ipk)],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout
-            self.assertIn(f"Package: {m.HOME_ID}", info)
-            self.assertIn(f"Version: {version}", info)
-            self.assertIn('"icon": "icon.png"', info)
-            self.assertFalse((checkout / "app/icon.png").exists())
+        self.assertIn(f"Package: {m.HOME_ID}", control)
+        self.assertIn(f"Version: {version}", control)
+        data = tarfile.open(fileobj=io.BytesIO(gzip.decompress(members["data.tar.gz"])))
+        app = f"usr/palm/applications/{m.HOME_ID}/"
+        names = {e.name.lstrip("./"): e for e in data.getmembers()}
+        info = json.loads(data.extractfile(names[app + "appinfo.json"]).read())
+        self.assertEqual((info["id"], info["title"]), (m.HOME_ID, "Home"))
+        self.assertEqual(names[app + "autostart.sh"].mode & 0o777, 0o755)
+        self.assertEqual(
+            m.HOME_BOOT_TARGET,
+            "/media/developer/apps/" + app + "autostart.sh",
+        )
+        self.assertIn(m.HOME_BOOT_HOOK, (root / "home/tv/autostart.sh").read_text())
 
     def test_home_opt_in_and_restore_order(self):
         r = HomeRemote()
@@ -286,6 +308,78 @@ class Universal(unittest.TestCase):
         )
         self.assertEqual(routing["after"][:3] + routing["after"][4:], original)
         self.assertFalse(r.writes)
+
+    def test_home_on_boot_is_journaled_and_removed_before_the_app(self):
+        r = HomeRemote()
+        device = m.Device(r)
+        changes, notes = m.plan(device, custom_home=True, home_on_boot=True)
+        home = [c for c in changes if c["kind"].startswith("home-")]
+        self.assertEqual(
+            [c["kind"] for c in home],
+            ["home-app", "home-boot", "home-filter", "home-routing"],
+        )
+        self.assertEqual(home[0]["id"], m.HOME_ID)
+        self.assertEqual(home[1]["after"], m.HOME_BOOT_TARGET)
+        self.assertTrue(any("full boot" in note for note in notes))
+        device.home_package = home[0]["after"].encode()
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "state.json"
+            state = m.apply(device, home, journal, "fixture")
+            self.assertEqual(r.writes, ["install", "boot", "filter", "routing"])
+            self.assertEqual(r.boot_hook, m.HOME_BOOT_TARGET)
+            m.restore(device, state, journal)
+            self.assertEqual(r.writes[4:], ["routing", "filter", "boot", "remove"])
+            self.assertIsNone(r.boot_hook)
+
+    def test_home_on_boot_refuses_an_existing_hook(self):
+        r = HomeRemote()
+        r.boot_hook = "/somewhere/else.sh"
+        with self.assertRaisesRegex(m.Failure, "already exists"):
+            m.plan(m.Device(r), custom_home=True, home_on_boot=True)
+        m.plan(m.Device(r), custom_home=True)  # Without the flag, the hook is not ours to check.
+        self.assertFalse(r.writes)
+
+    def test_app_removal_refuses_while_boot_hook_remains(self):
+        r = HomeRemote()
+        r.home_version, r.boot_hook = "1.0.0", m.HOME_BOOT_TARGET
+        change = dict(kind="home-app", id=m.HOME_ID, label="Install custom Home app")
+        with self.assertRaisesRegex(m.Failure, "boot hook"):
+            m.Device(r).write(change, None)
+        self.assertFalse(r.writes)
+
+    def test_earlier_home_journal_restores_the_earlier_app(self):
+        r = HomeRemote()
+        r.home_id, r.home_version = m.LEGACY_HOME_ID, "1.0.0"
+        device = m.Device(r)
+        with self.assertRaisesRegex(m.Failure, "earlier custom Home"):
+            m.plan(device, custom_home=True)
+        # lg-debloat 0.2 journals carry no "id": it was always the earlier Home.
+        change = dict(
+            kind="home-app", before=None, after="1.0.0",
+            label="Install custom Home app", status="applied",
+        )
+        state = {"version": 1, "binding": "fixture", "changes": [change]}
+        with self.assertRaisesRegex(m.Failure, "earlier custom Home"):
+            m.Device(r).write(change, "1.0.0")
+        r.home_version = None
+        with self.assertRaisesRegex(m.Failure, "earlier custom Home"):
+            m.reapply(device, state, build=lambda version: b"unused")
+        r.home_version = "1.0.0"
+        with tempfile.TemporaryDirectory() as directory:
+            m.restore(device, state, Path(directory) / "state.json")
+        self.assertEqual(r.writes, ["remove"])
+        self.assertIsNone(r.home_version)
+
+    def test_home_on_boot_requires_custom_home(self):
+        from contextlib import redirect_stderr
+        import io
+        from unittest.mock import patch
+
+        argv = ["lg-debloat.py", "plan", "--host", "tv", "--home-on-boot"]
+        with patch.object(m.sys, "argv", argv), redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit):
+                m.main()
+        self.assertIn("--home-on-boot requires --custom-home", err.getvalue())
 
     def test_reapply_rewrites_only_reverted_changes_and_keeps_journal(self):
         r = Remote()
@@ -345,7 +439,7 @@ class Universal(unittest.TestCase):
 
     def test_installer_waits_for_the_terminal_reply(self):
         ack = '{"returnValue":true,"subscribed":true}'
-        done = '{"statusValue":30,"details":{"packageId":"org.example.minimalhome"}}'
+        done = '{"statusValue":30,"details":{"packageId":"io.github.technicks89.home"}}'
         self.assertEqual(
             m.installer_result([ack, done], "install", 30), json.loads(done)
         )

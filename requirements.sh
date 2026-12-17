@@ -39,19 +39,19 @@ python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' || {
 	exit 1
 }
 saved_node_prefix="$HOME/.local/share/lg-debloat/node"
-if [ -x "$saved_node_prefix/bin/node" ] && "$saved_node_prefix/bin/node" -e 'process.exit(parseInt(process.versions.node,10) >= 20 ? 0 : 1)'; then
+if [ -x "$saved_node_prefix/bin/node" ] && "$saved_node_prefix/bin/node" -e 'process.exit(parseInt(process.versions.node,10) >= 22 ? 0 : 1)'; then
 	node_prefix="$saved_node_prefix"
 	LG_DEBLOAT_NODE_BIN="$node_prefix/bin"
 	export LG_DEBLOAT_NODE_BIN
 	PATH="$LG_DEBLOAT_NODE_BIN:$PATH"
 	export PATH
 fi
-if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)'; then
+if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)'; then
 	case "$(uname -m)" in
 	x86_64) node_arch=x64 ;;
 	aarch64 | arm64) node_arch=arm64 ;;
 	*)
-		printf '%s\n' 'Install Node.js 20+ for your CPU architecture, then rerun.' >&2
+		printf '%s\n' 'Install Node.js 22+ for your CPU architecture, then rerun.' >&2
 		exit 1
 		;;
 	esac
@@ -85,7 +85,7 @@ if [ -n "${LG_DEBLOAT_NODE_BIN:-}" ]; then
 	# shellcheck disable=SC2016
 	python3 -c 'import os, shlex; print("export PATH=" + shlex.quote(os.environ["LG_DEBLOAT_NODE_BIN"]) + ":\"$PATH\"")'
 fi
-if ! command -v ares-setup-device >/dev/null 2>&1 || ! command -v ares-novacom >/dev/null 2>&1 || ! command -v ares-package >/dev/null 2>&1; then
+if ! command -v ares-setup-device >/dev/null 2>&1 || ! command -v ares-novacom >/dev/null 2>&1; then
 	if [ -n "${node_prefix:-}" ]; then
 		npm install -g --prefix "$node_prefix" @webos-tools/cli
 	else

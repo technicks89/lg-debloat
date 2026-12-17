@@ -1,3 +1,4 @@
+import appinfo from '../appinfo.json';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
@@ -746,8 +747,8 @@ function Launcher({
               )}
             </div>
             {page === 'settings' ? (
-              <span className="settings-version" aria-label="Luma version 1.1.0">
-                v1.1.0
+              <span className="settings-version" aria-label={`${appinfo.title} version ${appinfo.version}`}>
+                v{appinfo.version}
               </span>
             ) : null}
           </footer>

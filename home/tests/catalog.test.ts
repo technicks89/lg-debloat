@@ -12,7 +12,7 @@ import { nextFocus, type FocusRect } from '../src/navigation.ts';
 
 test('inventory excludes internal/invisible apps and de-duplicates third-party apps', () => {
   const apps = normalizeApps([
-    { id: 'com.luma.launcher', title: 'Luma', visible: true },
+    { id: 'io.github.technicks89.home', title: 'Home', visible: true },
     { id: 'com.webos.app.home', title: 'Home', visible: true },
     {
       id: 'com.webos.app.livetv',

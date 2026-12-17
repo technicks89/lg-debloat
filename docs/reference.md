@@ -148,24 +148,20 @@ the project does not depend on changing it or `defaultApps.home`.
 
 ### Build and install the launcher
 
-```sh
-python3 tools/generate-icon.py
-python3 tools/download-backgrounds.py
-mkdir -p dist
-ares-package app -o dist
-```
+The Home app's source is in `home/` (React and TypeScript, built with esbuild; see
+[home/readme.md](../home/readme.md)). Build the package from that folder with Node.js 22+:
 
-Photos are optional and checked against the manifest; only the current
-image is loaded, with a dark fallback. Selection is based on the local
-calendar day, stable all day, repeating every seven days. No wallpaper
-network requests occur on the TV. See [NOTICE](../NOTICE) and
-[photo sources](../assets/landscapes.json).
+```sh
+cd home
+npx pnpm@10.34.5 install --frozen-lockfile
+npx pnpm@10.34.5 run package
+```
 
 On a TV with an established authenticated Developer Mode app installer:
 
 ```sh
-ares-install --device TV dist/org.example.minimalhome_1.0.0_all.ipk
-ares-launch --device TV org.example.minimalhome
+ares-install --device TV dist/io.github.technicks89.home_0.3.0_all.ipk
+ares-launch --device TV io.github.technicks89.home
 ```
 
 Do not reinstall Developer Mode merely to package or install Home on a
@@ -173,8 +169,7 @@ rooted system. Use the portable `--custom-home` option for a rooted TV.
 The native key filter must be placed after the screen-saver and accessibility
 handlers (and the hotel-mode handler on webOS 5), preserving the remaining
 chain. Short Home press opens custom
-Home; hold Home at least 1.5 seconds for LG Home. Streaming tiles close
-custom Home before requesting YouTube/Plex launches.
+Home; hold Home at least 1.5 seconds for LG Home.
 
 ### Manual staging and activation
 
@@ -192,7 +187,7 @@ In the interactive root shell, apply one stage at a time and inspect every respo
 sh /var/lib/lg-debloat/home/apply-overlays.sh
 luna-send -n 1 -f luna://com.webos.settingsservice/setSystemSettings "$(cat /var/lib/lg-debloat/home/settings-set.json)"
 luna-send -n 1 -f luna://com.webos.service.config/setConfigs "$(cat /var/lib/lg-debloat/home/keyfilters-set.json)"
-luna-send -n 1 -f luna://com.webos.applicationManager/launch '{"id":"org.example.minimalhome"}'
+luna-send -n 1 -f luna://com.webos.applicationManager/launch '{"id":"io.github.technicks89.home"}'
 ```
 
 Only after those checks pass, install the executable boot hook:
@@ -420,18 +415,16 @@ HDMI 1; optical audio does not carry HDMI-CEC commands.
 | Path | Contents |
 | --- | --- |
 | `lg-debloat.py` | Portable Python/SSH tool |
-| `app/` | ES5-compatible webOS launcher |
+| `home/` | Custom Home web app (React/TypeScript), its build tools and boot hook |
 | `tv/` | Firmware-specific manual scripts and inert overlays |
-| `assets/landscapes.json` | Pinned public photo sources |
 | `tools/`, `tests/` | Local utilities and automated checks |
 
-Run local validation from the checkout. Requires Python, Node.js, ShellCheck
-and shfmt; add LG's `ares-package` to build Home.
+Run local validation from the checkout. Requires Python, Node.js 22+,
+ShellCheck and shfmt. Home's checks run once `home/node_modules` is installed.
 
 ```sh
 sh tools/check.sh
-python3 tools/generate-icon.py
-ares-package app -o dist
+(cd home && npx pnpm@10.34.5 run test:browser)
 ```
 
 Keep keys, pairing tokens, household identifiers, raw diagnostics, backups,

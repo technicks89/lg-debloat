@@ -637,7 +637,7 @@ test('Settings sidebar and content support remote navigation and persistent pref
   await page.goto('/');
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
   await settings.click();
-  await expect(page.getByRole('region', { name: 'Luma settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Home settings', exact: true })).toBeVisible();
   await expect(settings).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.keyboard.press('ArrowDown');
@@ -696,7 +696,7 @@ test('nested language menu supports remote navigation and persists', async ({ pa
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE');
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Luma-Einstellungen', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Home-Einstellungen', exact: true })).toBeVisible();
   await expect(page.locator('.settings-sidebar')).toContainText('Allgemein');
   await page.reload();
   await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeVisible();
@@ -708,7 +708,7 @@ test('nested language menu supports remote navigation and persists', async ({ pa
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
   await expect(page.getByRole('button', { name: '主页', exact: true })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Luma 设置', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Home 设置', exact: true })).toBeVisible();
 });
 
 test('General D-pad moves down to the language selector and up from refresh', async ({ page }) => {
@@ -958,7 +958,7 @@ async function installMockTV(
       w.__calls = [];
       w.__devices = devices;
       w.__inputFailure = false;
-      w.PalmSystem = { identifier: 'com.luma.launcher' };
+      w.PalmSystem = { identifier: 'io.github.technicks89.home' };
       w.PalmServiceBridge = class {
         onservicecallback = (_raw: string) => {};
         cancel() {}
@@ -1005,7 +1005,7 @@ async function installMockTV(
   );
 }
 
-test('a TV uses its real inventory and launches TV settings separately from Luma settings', async ({
+test('a TV uses its real inventory and launches TV settings separately from Home settings', async ({
   page,
 }) => {
   await installMockTV(page, false);
@@ -1041,7 +1041,7 @@ test('a TV uses its real inventory and launches TV settings separately from Luma
     .toEqual(['com.example.real', 'com.palm.app.settings']);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settingsPage = page.getByRole('region', { name: 'Luma settings', exact: true });
+  const settingsPage = page.getByRole('region', { name: 'Home settings', exact: true });
   await expect(settingsPage).toBeVisible();
   await expect(settingsPage.getByRole('button', { name: 'TV settings', exact: true })).toHaveCount(
     0,
@@ -1074,7 +1074,7 @@ test('mobile preview remains usable without horizontal overflow', async ({ page 
     .boundingBox();
   expect(navigation!.y).toBeGreaterThan(tvSettings!.y + tvSettings!.height);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Luma settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Home settings', exact: true })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,

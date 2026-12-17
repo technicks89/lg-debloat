@@ -10,7 +10,7 @@ try {
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setCPUThrottlingRate', { rate: 6 });
   await page.addInitScript(() => {
-    window.PalmSystem = { identifier: 'com.luma.launcher' };
+    window.PalmSystem = { identifier: 'io.github.technicks89.home' };
     window.PalmServiceBridge = class {
       onservicecallback = () => {};
       cancel() {}

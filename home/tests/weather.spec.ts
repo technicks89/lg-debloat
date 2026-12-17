@@ -258,12 +258,12 @@ test('Back exits city editing before leaving Settings, including the TV Back key
   const search = page.getByRole('button', { name: 'Search locations', exact: true });
   await field.fill('Berlin');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('region', { name: 'Luma settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Home settings', exact: true })).toBeVisible();
   await expect(field).toHaveValue('Berlin');
   await expect(search).toBeFocused();
   await field.focus();
   await field.dispatchEvent('keydown', { key: 'Unidentified', keyCode: 461, bubbles: true });
-  await expect(page.getByRole('region', { name: 'Luma settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Home settings', exact: true })).toBeVisible();
   await expect(field).toHaveValue('Berlin');
   await expect(search).toBeFocused();
   await page.keyboard.press('Escape');

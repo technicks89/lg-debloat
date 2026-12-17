@@ -9,8 +9,8 @@ screen based on Luma's features, with **no Rust anywhere**: not on the TV, not i
 - Build tools: Node.js, pnpm, TypeScript, esbuild (Go), ESLint, Prettier, sharp (C/C++ libvips),
   Playwright. No Vite, oxlint, oxfmt, Rolldown, Lightning CSS or SWC (all Rust-built).
 - Check before adding any dependency: it must not pull in Rust-built packages. A quick scan:
-  `grep -iE "oxc|oxlint|oxfmt|rolldown|lightningcss|swc|biome|napi-rs|rspack" home/pnpm-lock.yaml`
-  should print nothing.
+  `grep -v integrity home/pnpm-lock.yaml | grep -iE "oxc|oxlint|oxfmt|rolldown|lightningcss|swc|biome|napi-rs|rspack"`
+  should print nothing (integrity hashes are skipped: their base64 can match by chance).
 
 Source: Luma (https://github.com/ecklf/lg-luma, MIT). Web version 1.1.1 (commit 5eb848473e8e) is
 the code base. Later Luma releases are Rust; use them only as a feature reference. Their data
@@ -21,10 +21,15 @@ the same license, with credits kept in `home/assets.md`.
 
 1. **Import and Rust-free toolchain** (done). `home/` holds Luma 1.1.1's web code. Vite replaced by
    an esbuild dev server (`tools/dev.mjs`), oxlint by ESLint, oxfmt by Prettier. Lint, typecheck,
-   17 unit tests and the TV build pass. Browser (Playwright) tests not yet run.
-2. **Make it lg-debloat's Home.** Own app ID and name instead of `com.luma.launcher`; replace the
-   79-line `app/` Home; `lg-debloat.py --custom-home` builds and installs it; the Home-key filter
-   opens it; restore removes it cleanly. Port `tv/autostart.sh`. Verify on the TV.
+   17 unit tests and the TV build pass.
+2. **Make it lg-debloat's Home** (code done; TV check pending). App ID `io.github.technicks89.home`,
+   title "Home", version 0.3.0; the 79-line `app/` Home and its photo tools are removed.
+   `lg-debloat.py --custom-home` builds the IPK from `home/` (Node.js 22+, pinned pnpm through
+   npx) and installs it; the Home-key filter opens it. `--home-on-boot` journals the ported
+   `autostart.sh` boot hook, and restore removes it before the app. Journals from 0.2 still
+   restore the earlier `org.example.minimalhome`. Lint, typecheck, 17 unit tests, 81 browser tests,
+   36 Python tests and the TV build pass. Still to do: install, Home key, long press, boot hook,
+   app launches and restore on the reference TV, then a new TV screenshot for the README.
 3. **Recents and shortcuts.** Recent-app switching, app drawer customization, automation shortcuts.
    Web app only.
 4. **Widgets and photo backgrounds.** Movable greeting, stock and crypto widgets (choose keyless

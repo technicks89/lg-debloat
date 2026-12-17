@@ -15,7 +15,7 @@ await fs.cp(path.join(root, 'public'), output, {
 await fs.writeFile(
   path.join(output, 'index.html'),
   `<!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17171b"><title>Luma</title><link rel="icon" type="image/svg+xml" href="./mark.svg"><link rel="stylesheet" href="./app.css"></head><body><div id="root"></div><script defer src="./app.js"></script></body></html>\n`,
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#17171b"><title>Home</title><link rel="icon" type="image/svg+xml" href="./mark.svg"><link rel="stylesheet" href="./app.css"></head><body><div id="root"></div><script defer src="./app.js"></script></body></html>\n`,
 );
 
 // Same settings as tools/build.mjs, without minifying, so previews match the TV build.
@@ -33,4 +33,4 @@ const ctx = await context({
 });
 await ctx.watch();
 const { hosts, port } = await ctx.serve({ host: '127.0.0.1', port: 5173, servedir: output });
-console.log(`Luma preview: http://${hosts[0]}:${port}`);
+console.log(`Home preview: http://${hosts[0]}:${port}`);

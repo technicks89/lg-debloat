@@ -3,7 +3,7 @@
   "apps": { "en": "Apps", "de": "Apps", "zh": "应用" },
   "inputs": { "en": "Inputs", "de": "Eingänge", "zh": "输入源" },
   "settings": { "en": "Settings", "de": "Einstellungen", "zh": "设置" },
-  "settingsRegion": { "en": "Luma settings", "de": "Luma-Einstellungen", "zh": "Luma 设置" },
+  "settingsRegion": { "en": "Home settings", "de": "Home-Einstellungen", "zh": "Home 设置" },
   "mainNavigation": { "en": "Main navigation", "de": "Hauptnavigation", "zh": "主导航" },
   "settingsSections": { "en": "Settings sections", "de": "Einstellungsbereiche", "zh": "设置分类" },
   "stateOn": { "en": "On", "de": "Ein", "zh": "开" },

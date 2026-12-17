@@ -2,13 +2,6 @@ The MIT license covers original code and documentation in this repository.
 LG, webOS, YouTube, Plex, Alexa, AirPlay and other names identify compatible
 products or functions; no affiliation or endorsement is implied.
 
-Landscape image files are not tracked. The downloader retrieves US Fish &
-Wildlife Service source variants whose individual pages label them Public
-Domain. Exact sources and integrity hashes are in assets/landscapes.json.
-The site credits include USFWS, Steve Hillebrand/USFWS and Scott Rheam/USFWS;
-consult each source page for the complete attribution. The app displays the
-collection credit, and this repository makes no ownership claim over photos.
-
 No standalone LG logos, firmware payloads, original LG manifests or upstream
 exploit scripts are included. Documentation screenshots depict the actual
 reference TV and show product interfaces and marks for identification. Public app overlays are purpose-written inert pages.
@@ -16,8 +9,6 @@ The Home-key API approach was investigated using the TV's native key filter
 interface and the Glasshouse remote-key implementation as a reference:
 https://github.com/rorygallagher2024/glasshouse/blob/6ffc51445095ac0cbc891291ac399c93a8e82c45/server/lib/remotekeys.js
 The small filter in this repository is independently written.
-
-The package icon is generated from original geometric drawing code.
 
 The home/ folder is derived from Luma (https://github.com/ecklf/lg-luma), web version 1.1.1
 (commit 5eb848473e8e), Copyright (c) 2026 Luma contributors, MIT License. Luma's license is

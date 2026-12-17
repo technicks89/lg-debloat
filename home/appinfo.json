@@ -1,18 +1,26 @@
 {
-  "id": "com.luma.launcher",
-  "version": "1.1.1",
-  "vendor": "Luma",
+  "id": "io.github.technicks89.home",
+  "version": "0.3.0",
+  "vendor": "LG Debloat contributors",
   "type": "web",
   "main": "index.html",
-  "title": "Luma",
+  "title": "Home",
   "icon": "app-icon.png",
   "largeIcon": "app-icon-large.png",
-  "appDescription": "A modern webOS launcher.",
+  "appDescription": "A clean Home screen for LG webOS TVs, installed by lg-debloat.",
   "resolution": "1920x1080",
-  "appCategory": ["home"],
-  "requiredACG": ["application.launcher", "application.query", "lunabus.query"],
+  "appCategory": [
+    "home"
+  ],
+  "requiredACG": [
+    "application.launcher",
+    "application.query",
+    "lunabus.query"
+  ],
   "disableBackHistoryAPI": true,
   "handlesRelaunch": false,
   "iconColor": "#25272d",
-  "accessibility": { "supportsAudioGuidance": true }
+  "accessibility": {
+    "supportsAudioGuidance": true
+  }
 }

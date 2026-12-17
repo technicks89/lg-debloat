@@ -8,7 +8,7 @@
 .app-tile[data-app-id='com.halfbrick.fruitninja'] .app-face:has(.brand-installed) {
   background: rgb(165, 121, 58);
 }
-.app-tile[data-app-id='com.luma.launcher'] .app-face:has(.brand-installed) {
+.app-tile[data-app-id='io.github.technicks89.home'] .app-face:has(.brand-installed) {
   background: rgb(20, 20, 20);
 }
 .app-tile[data-app-id='ooo.lew.lifesgoodwithoutspying'] .app-face:has(.brand-installed) {

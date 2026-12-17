@@ -8,7 +8,7 @@ function handleMinimalHome(key, pressed, autoRepeat) {
         } else {
             var held = minimalHomePressedAt && Date.now() - minimalHomePressedAt >= 1500;
             minimalHomePressedAt = 0;
-            applicationManager.launch(held ? 'com.webos.app.home' : 'org.example.minimalhome',
+            applicationManager.launch(held ? 'com.webos.app.home' : 'io.github.technicks89.home',
                 JSON.stringify({activateType: 'home', launchType: 'homeKey'}));
         }
         return KeyPolicy.Accepted;
