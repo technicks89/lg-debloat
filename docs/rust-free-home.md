@@ -38,17 +38,20 @@ the same license, with credits kept in `home/assets.md`.
    through the Homebrew exec path and still need on-TV verification of their luna URIs
    (`luna://audio/setVolume`, `com.webos.settingsservice` picture mode). Lint, typecheck, 26 unit
    tests, 85 browser tests and the TV build pass.
-4. **Home layout and photo backgrounds** (in progress). Web app only. A Settings panel to show/hide
-   and reorder the Home elements (greeting, weather, clock); no crypto/stock widgets (no keyless,
-   CORS-safe, browser-stable price API exists, so they were dropped rather than shipped fragile). A
-   background slideshow (toggle + interval) that rotates over the bundled wallpapers, or over a
-   user-pointed Immich album. Immich is reached as a network HTTP source like the weather API — no
-   stage 5 file service needed. Auth is a read-only shared-album link (key in the URL, scoped,
-   revocable); the app fetches the album's asset list once and shuffles client-side (stable across
-   Immich versions), and falls back to the bundled wallpapers whenever Immich is unreachable. CSP
-   `connect-src`/`img-src` widen only to the one configured Immich host. Immich needs CORS headers at
-   the user's reverse proxy; documented, and verified on the TV together. USB/local-file photos
-   remain a stage 5 concern.
+4. **Home layout and photo backgrounds** (code done; TV check pending). Web app only. Settings →
+   Layout shows/hides the greeting and clock and reorders the Home sections (Favorites, Recent,
+   Shortcuts, Inputs). No crypto/stock widgets (no keyless, CORS-safe, browser-stable price API
+   exists, so they were dropped rather than shipped fragile). Settings → Background adds a slideshow
+   (toggle + interval) over the bundled wallpapers or a user-pointed Immich album. Immich is reached
+   as a network HTTP source like the weather API — no stage 5 file service needed. Auth is a
+   read-only shared-album link (key in the URL, scoped, revocable); the app fetches the album's
+   asset list once, caches it per share, shuffles client-side (stable across Immich versions), and
+   falls back to the bundled wallpapers whenever Immich is unreachable. The packaged CSP is static,
+   so it cannot name the user's host: `connect-src` keeps the existing `https: http:` used by
+   weather, and photos are fetched as blobs so `img-src` stays `'self' data: blob:`. Immich needs
+   CORS headers at the user's reverse proxy (documented in `home/readme.md`). Lint, typecheck, 33
+   unit tests, 88 browser tests and the TV build pass. Still to do: slideshow and Immich (with
+   CORS) on the reference TV. USB/local-file photos remain a stage 5 concern.
 5. **Phone/computer companion.** A webOS JavaScript service serving the pairing page, remote
    control, TV preview, wallpaper upload and tile editor on the home network. Pairing and a
    trusted-network warning as in Luma. The live preview needs a screen capture method that works
