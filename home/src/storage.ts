@@ -124,6 +124,14 @@ export function loadPreferences(): Preferences {
   }
 }
 
+export function hasStoredPreferences(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function savePreferences(value: Preferences): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(value));

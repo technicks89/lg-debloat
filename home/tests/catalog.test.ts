@@ -53,6 +53,24 @@ test('inventory excludes internal/invisible apps and de-duplicates third-party a
   ]);
 });
 
+test('LG extras never reach the library, even when webOS reports them visible', () => {
+  const apps = normalizeApps([
+    { id: 'amazon.alexa.view', title: 'Amazon Alexa', visible: true },
+    { id: 'com.webos.app.sportsteamsettings', title: 'Sports Alert', visible: true },
+    { id: 'com.webos.app.photovideo', title: 'Photo & Video', visible: true },
+    { id: 'com.webos.app.music', title: 'Music', visible: true },
+    { id: 'com.webos.app.homeconnect', title: 'Home Dashboard', visible: true },
+    { id: 'com.webos.app.discovery', title: 'LG Content Store', visible: true },
+    { id: 'com.webos.app.browser', title: 'Web Browser', visible: true },
+    { id: 'com.webos.exampleapp.qmlapp.livetv', visible: true },
+    { id: 'plex', title: 'Plex', visible: true },
+  ]);
+  assert.deepEqual(
+    apps.map((app) => app.id),
+    ['plex'],
+  );
+});
+
 test('Live TV is recognized when webOS exposes its system app', () => {
   const liveTV = normalizeApps([
     { id: 'com.webos.app.livetv', title: 'Live TV', visible: false },
@@ -88,6 +106,18 @@ test('inputs require a consistent physical identity and never guess extra socket
     normalizeInputs([{ appId: 'com.webos.app.hdmi1' }, { appId: 'com.webos.app.hdmi1' }]).length,
     0,
   );
+});
+
+test('cable detection wins over webOS 5 remembering a port as connected', () => {
+  // Shapes from a webOS 5.6 TV: HDMI 3 had no cable but reported connected.
+  const [hdmi2, hdmi3, hdmi4] = normalizeInputs([
+    { appId: 'com.webos.app.hdmi2', id: 'HDMI_2', connected: true, hdmiPlugIn: true },
+    { appId: 'com.webos.app.hdmi3', id: 'HDMI_3', connected: true, hdmiPlugIn: false },
+    { appId: 'com.webos.app.hdmi4', id: 'HDMI_4', connected: false },
+  ]);
+  assert.equal(hdmi2.connected, true);
+  assert.equal(hdmi3.connected, false);
+  assert.equal(hdmi4.connected, false);
 });
 
 test('corrupt or foreign preferences recover, while intentionally empty favorites stay empty', () => {

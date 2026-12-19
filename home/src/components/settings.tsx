@@ -6,6 +6,7 @@ import {
   History,
   Languages,
   MapPin,
+  Power,
   RefreshCw,
   Thermometer,
   Type,
@@ -19,18 +20,35 @@ import type { Language, Preferences, TVApp, TVInput } from '../types';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { wallpapers, wallpaperThumbnail } from '../wallpapers';
 import { useTranslation, wallpaperLabel } from '../i18n';
+import type { MessageKey } from '../i18n';
 import { getInputVisibility } from '../inputs';
+import { IDLE_OFF_CHOICES, readIdleOff, writeIdleOff } from '../power';
 
 type SettingsSection = 'interface' | 'layout' | 'background' | 'weather' | 'inputs' | 'shortcuts';
 type SettingsSubpage =
-  'language' | 'weather-location' | 'temperature' | 'clock-format' | 'input-visibility';
+  | 'language'
+  | 'weather-location'
+  | 'temperature'
+  | 'clock-format'
+  | 'input-visibility'
+  | 'idle-off';
 
 const subpageTitles = {
   language: 'language',
   'weather-location': 'location',
   temperature: 'temperature',
   'clock-format': 'clockFormat',
+  'idle-off': 'idleOff',
 } as const;
+
+const idleOffLabel = (minutes: number): [MessageKey, Record<string, number>?] =>
+  minutes === 0
+    ? ['stateOff']
+    : minutes === 60
+      ? ['idleOneHour']
+      : minutes % 60 === 0
+        ? ['idleHours', { count: minutes / 60 }]
+        : ['idleMinutes', { count: minutes }];
 
 // Match the two-column gallery breakpoint in settings.css without measuring on keypresses.
 const galleryLayoutQuery = '(max-width: 600px)';
@@ -65,6 +83,21 @@ export function Settings({
   const [section, setSection] = useState<SettingsSection>('interface');
   const [subpage, setSubpage] = useState<SettingsSubpage | null>(null);
   const [selectedInputId, setSelectedInputId] = useState<string | null>(null);
+  // null: the idle power-off watcher is not installed on this TV.
+  const [idleOff, setIdleOff] = useState<number | null>(null);
+  useEffect(() => {
+    let current = true;
+    readIdleOff()
+      .then((minutes) => current && setIdleOff(minutes))
+      .catch(() => current && setIdleOff(null));
+    return () => {
+      current = false;
+    };
+  }, []);
+  const idleChoices =
+    idleOff === null || IDLE_OFF_CHOICES.includes(idleOff)
+      ? IDLE_OFF_CHOICES
+      : [...IDLE_OFF_CHOICES, idleOff].sort((a, b) => a - b);
   const selectedInput = inputs.find((input) => input.id === selectedInputId);
   const subpageTitle =
     subpage === 'input-visibility'
@@ -94,6 +127,8 @@ export function Settings({
         return 'setting-weather-location';
       case 'input-visibility':
         return 'settings-section-inputs';
+      case 'idle-off':
+        return 'setting-idle-off';
     }
   };
   const openSubpage = (next: SettingsSubpage, focusable: string, returnFocus?: string) => {
@@ -131,6 +166,12 @@ export function Settings({
         .querySelector<HTMLElement>('[data-focusable="setting-clock-format"]')
         ?.focus({ preventScroll: true }),
     );
+  };
+  const chooseIdleOff = (minutes: number) => {
+    const previous = idleOff;
+    setIdleOff(minutes);
+    closeSubpage();
+    writeIdleOff(minutes).catch(() => setIdleOff(previous));
   };
   useEffect(() => {
     if (!subpage && section !== 'background') return;
@@ -397,7 +438,7 @@ export function Settings({
                   className="setting-row settings-list-item"
                   data-focusable="setting-language"
                   data-focus-up="setting-motion"
-                  data-focus-down="setting-refresh"
+                  data-focus-down={idleOff === null ? 'setting-refresh' : 'setting-idle-off'}
                   onClick={() => openSubpage('language', `language-option-${preferences.language}`)}
                   onKeyDown={(event) => {
                     if (event.key !== 'ArrowRight' && event.key !== 'Enter' && event.key !== ' ')
@@ -422,12 +463,35 @@ export function Settings({
                   </span>
                   <ChevronRight aria-hidden="true" />
                 </button>
+                {idleOff === null ? null : (
+                  <button
+                    className="setting-row settings-list-item"
+                    data-focusable="setting-idle-off"
+                    data-focus-up="setting-language"
+                    data-focus-down="setting-refresh"
+                    onClick={() => openSubpage('idle-off', `idle-off-option-${idleOff}`)}
+                    onKeyDown={(event) => {
+                      if (!['ArrowRight', 'Enter', ' '].includes(event.key)) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      openSubpage('idle-off', `idle-off-option-${idleOff}`);
+                    }}
+                  >
+                    <Power aria-hidden="true" />
+                    <span>
+                      <strong>{t('idleOff')}</strong>
+                      <small>{t('idleOffHint')}</small>
+                    </span>
+                    <span className="setting-value">{t(...idleOffLabel(idleOff))}</span>
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                )}
               </div>
               <div className="settings-group">
                 <button
                   className="setting-row"
                   data-focusable="setting-refresh"
-                  data-focus-up="setting-language"
+                  data-focus-up={idleOff === null ? 'setting-language' : 'setting-idle-off'}
                   onClick={onRefresh}
                 >
                   <RefreshCw />
@@ -642,6 +706,29 @@ export function Settings({
                         <strong>{t(label)}</strong>
                       </span>
                       {preferences.temperatureUnit === unit ? <Check aria-hidden="true" /> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : subpage === 'idle-off' && idleOff !== null ? (
+                <div className="settings-subpage-options" role="listbox" aria-label={t('idleOff')}>
+                  {idleChoices.map((minutes, index) => (
+                    <button
+                      key={minutes}
+                      type="button"
+                      role="option"
+                      aria-selected={idleOff === minutes}
+                      className="setting-row settings-list-item"
+                      data-focusable={`idle-off-option-${minutes}`}
+                      data-focus-up={
+                        index === 0 ? 'nav-settings' : `idle-off-option-${idleChoices[index - 1]}`
+                      }
+                      data-focus-down={`idle-off-option-${idleChoices[(index + 1) % idleChoices.length]}`}
+                      onClick={() => chooseIdleOff(minutes)}
+                    >
+                      <span>
+                        <strong>{t(...idleOffLabel(minutes))}</strong>
+                      </span>
+                      {idleOff === minutes ? <Check aria-hidden="true" /> : null}
                     </button>
                   ))}
                 </div>

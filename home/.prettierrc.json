@@ -1,5 +1,13 @@
 {
   "singleQuote": true,
   "printWidth": 100,
-  "trailingComma": "all"
+  "trailingComma": "all",
+  "overrides": [
+    {
+      "files": ["public/boot-error.js", "public/compat.js"],
+      "options": {
+        "trailingComma": "none"
+      }
+    }
+  ]
 }

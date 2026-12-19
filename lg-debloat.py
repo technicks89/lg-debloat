@@ -28,6 +28,10 @@ HOME_CHAIN = "com.webos.surfacemanager.keyFilters"
 HOME_HANDLER = "handleMinimalHome"
 HOME_FILTER = "/var/lib/lg-debloat-custom-home.js"
 APP_INSTALLER = "com.webos.appInstallService/dev/"
+IDLE_SCRIPT = "/var/lib/lg-debloat-idle-off.sh"
+IDLE_HOOK = "/var/lib/webosbrew/init.d/66-lg-debloat-idle"
+IDLE_CONFIG = "/var/lib/lg-debloat-idle-minutes"
+IDLE_DEFAULT = 15
 
 PROTECTED = {
     STOCK_HOME_ID,
@@ -68,7 +72,18 @@ EXTRAS = [
     "com.webos.app.tvuserguide",
     "com.webos.app.self-diagnosis",
     "com.webos.app.cheeringtv",
+    "com.webos.app.sportsteamsettings",
+    "com.webos.app.roomconnect",
+    "com.webos.app.igallery",
+    "com.webos.app.homeconnect",
+    "amazon.alexa.view",
 ]
+# Protected by default, hidden only on explicit request: the browser serves some apps'
+# sign-in pages, and the Content Store installs and updates LG-store apps.
+OPT_IN_HIDE = {
+    "store": "com.webos.app.discovery",
+    "browser": "com.webos.app.browser",
+}
 PRELOAD = [
     "com.webos.app.browser",
     "com.webos.app.googleassistant",
@@ -413,6 +428,53 @@ class SSH:
                 'test ! -e "$h"; test ! -L "$h"; ln -s "$t" "$h"'
             )
 
+    def read_idle_script(self):
+        result = self.run(
+            f'set -eu; p={IDLE_SCRIPT}; test ! -L "$p"; '
+            'if [ -e "$p" ]; then test -f "$p"; printf "file\\n"; cat "$p"; fi'
+        )
+        return result.removeprefix("file\n") if result else None
+
+    def write_idle_script(self, value, minutes=IDLE_DEFAULT):
+        if value is None:
+            self.run(f"rm -f {IDLE_SCRIPT} {IDLE_CONFIG}")
+            return
+        # The minutes file belongs to the user once installed (Home's Settings
+        # changes it), so it is written here but never journaled or compared.
+        self.run(
+            f'set -eu; p={IDLE_SCRIPT}; t=$(mktemp "$p.XXXXXX"); '
+            'trap \'rm -f "$t"\' EXIT; cat > "$t"; chmod 755 "$t"; '
+            'test ! -e "$p"; test ! -L "$p"; ln "$t" "$p"; '
+            f"printf '%s\\n' {int(minutes)} > {IDLE_CONFIG}; chmod 644 {IDLE_CONFIG}",
+            value,
+        )
+
+    def read_idle_hook(self):
+        result = self.run(
+            f'set -eu; h={IDLE_HOOK}; if [ -L "$h" ]; then printf "link\\n"; '
+            'readlink "$h"; elif [ -e "$h" ]; then printf "other\\n"; fi'
+        ).strip()
+        if not result:
+            return None
+        kind, _, target = result.partition("\n")
+        if kind != "link" or not target:
+            raise Failure(IDLE_HOOK + " exists and is not a boot-hook link")
+        return target
+
+    def write_idle_hook(self, target):
+        if target is None:
+            # Stop the running watcher first; it would also exit on its own.
+            self.run(
+                f'set -eu; h={IDLE_HOOK}; test -L "$h"; '
+                f'if [ -f {IDLE_SCRIPT} ]; then sh {IDLE_SCRIPT} stop; fi; rm -f "$h"'
+            )
+        else:
+            self.run(
+                f"set -eu; h={IDLE_HOOK}; t={shlex.quote(target)}; "
+                'test -f "$t"; mkdir -p "$(dirname "$h")"; '
+                'test ! -e "$h"; test ! -L "$h"; ln -s "$t" "$h"; sh "$t" start'
+            )
+
     def read_file(self, path):
         path = validated_path(path)
         raw = self.run(
@@ -544,6 +606,10 @@ class Device:
             return self.home_chain()
         if kind == "home-boot":
             return self.remote.read_boot_hook()
+        if kind == "idle-script":
+            return self.remote.read_idle_script()
+        if kind == "idle-boot":
+            return self.remote.read_idle_hook()
         raise Failure("Unknown operation kind")
 
     def write(self, change, value):
@@ -575,6 +641,14 @@ class Device:
             return
         if kind == "home-boot":
             self.remote.write_boot_hook(value)
+            return
+        if kind == "idle-script":
+            if value is None and self.remote.read_idle_hook() is not None:
+                raise Failure("Remove the idle power-off boot hook before its script")
+            self.remote.write_idle_script(value, change.get("minutes", IDLE_DEFAULT))
+            return
+        if kind == "idle-boot":
+            self.remote.write_idle_hook(value)
             return
         if kind == "setting":
             uri = "com.webos.settingsservice/setSystemSettings"
@@ -689,6 +763,36 @@ def plan_home(device, apps, on_boot=False):
     ]
 
 
+def plan_idle(device, minutes):
+    if not 1 <= minutes <= 1440:
+        raise Failure("--idle-off takes 1 to 1440 minutes")
+    if device.remote.read_idle_hook() is not None:
+        raise Failure(IDLE_HOOK + " already exists; no changes made")
+    if device.remote.read_idle_script() is not None:
+        raise Failure(IDLE_SCRIPT + " already exists; no changes made")
+    try:
+        source = (checkout_path() / "tv/idle/idle-off.sh").read_text()
+    except FileNotFoundError as exc:
+        raise Failure("--idle-off requires the full lg-debloat repository checkout") from exc
+    if IDLE_HOOK not in source or IDLE_CONFIG not in source:
+        raise Failure("Unexpected idle power-off script")
+    return [
+        dict(
+            kind="idle-script",
+            before=None,
+            after=source,
+            minutes=minutes,
+            label=f"Install idle power-off watcher ({minutes} min)",
+        ),
+        dict(
+            kind="idle-boot",
+            before=None,
+            after=IDLE_SCRIPT,
+            label="Start idle power-off watcher now and at every boot",
+        ),
+    ]
+
+
 def home_build_command(home):
     """The pinned pnpm: from PATH when it is that version, else through npx."""
     manager = json.loads((home / "package.json").read_text()).get("packageManager")
@@ -749,9 +853,24 @@ def plan(
     custom_home=False,
     disable_auto_power_sync=False,
     home_on_boot=False,
+    hide_store=False,
+    hide_browser=False,
+    idle_off=None,
 ):
     apps = device.apps()
     changes, notes = [], []
+    if idle_off is not None:
+        changes.extend(plan_idle(device, idle_off))
+        notes.append(
+            f"The TV turns off after {idle_off} minutes without remote use while nothing"
+            " plays; an input device's picture counts as playing. Change the time in custom"
+            " Home's Settings or in " + IDLE_CONFIG + " (0 = off)."
+        )
+        if device.setting("time", "noSignalAutoOff") == "off":
+            notes.append(
+                "LG's 'No signal' auto-off is disabled, so an input whose device sleeps"
+                " keeps the TV on. Turn it on in the TV's power settings."
+            )
     if custom_home:
         changes.extend(plan_home(device, apps, home_on_boot))
         notes.append(
@@ -765,9 +884,25 @@ def plan(
         notes.append(
             "Custom Home lists apps through Homebrew Channel 0.8.0 or newer with root."
         )
-    targets = HIDE + (EXTRAS if profile == "minimal" else [])
-    targets = [a for a in targets if a in apps and a not in keep and not protected(a)]
-    files = device.remote.list_blocks()
+    opted = {OPT_IN_HIDE[k] for k, on in (("store", hide_store), ("browser", hide_browser)) if on}
+    # Profile "none" plans only what was asked for by name (separate journals).
+    base = [] if profile == "none" else HIDE + (EXTRAS if profile == "minimal" else [])
+    targets = base + sorted(opted)
+    targets = [
+        a
+        for a in targets
+        if a in apps and a not in keep and (a in opted or not protected(a))
+    ]
+    if "com.webos.app.homeconnect" in targets:
+        notes.append(
+            "Home Dashboard (com.webos.app.homeconnect) will be hidden; on webOS 5 the remote's"
+            " Input button opens it. Switch inputs from custom Home or by HDMI-CEC instead."
+        )
+    if OPT_IN_HIDE["store"] in targets:
+        notes.append("LG Content Store will be hidden: LG-store apps cannot be installed or updated.")
+    if OPT_IN_HIDE["browser"] in targets:
+        notes.append("Web Browser will be hidden: sign-in pages that open it will not work.")
+    files = device.remote.list_blocks() if targets else []
     if region:
         if not ID.fullmatch(region):
             raise Failure("Invalid region name")
@@ -802,11 +937,11 @@ def plan(
         raise Failure(
             "Multiple block lists discovered; choose an explicit --region or inspect layouts"
         )
-    else:
+    elif targets:
         notes.append(
             "App hiding skipped: no single existing regional block-list file found."
         )
-    policies = device.preloads()
+    policies = {} if profile == "none" else device.preloads()
     if policies is None:
         notes.append("Preloads skipped: API unavailable or rejected.")
     else:
@@ -848,7 +983,7 @@ def plan(
                     label="Disable preload: " + app,
                 )
             )
-    for category, key in SETTINGS:
+    for category, key in [] if profile == "none" else SETTINGS:
         value = device.setting(category, key)
         if value == "on":
             changes.append(
@@ -1060,7 +1195,10 @@ def main():
     parser.add_argument("--known-hosts")
     parser.add_argument("--state", default="private/universal-state.json")
     parser.add_argument(
-        "--profile", choices=["conservative", "minimal"], default="conservative"
+        "--profile",
+        choices=["conservative", "minimal", "none"],
+        default="conservative",
+        help="none: only the options named on the command line",
     )
     parser.add_argument(
         "--region", help="Select an existing regional JSON basename; never guessed"
@@ -1086,6 +1224,25 @@ def main():
         action="store_true",
         help="Disable linked HDMI power control without changing SIMPLINK",
     )
+    parser.add_argument(
+        "--hide-store",
+        action="store_true",
+        help="Also hide LG Content Store (no LG-store installs or updates)",
+    )
+    parser.add_argument(
+        "--hide-browser",
+        action="store_true",
+        help="Also hide the Web Browser (breaks sign-in pages that open it)",
+    )
+    parser.add_argument(
+        "--idle-off",
+        nargs="?",
+        type=int,
+        const=IDLE_DEFAULT,
+        metavar="MINUTES",
+        help=f"Turn the TV off after MINUTES (default {IDLE_DEFAULT}) without remote use"
+        " while nothing plays",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if args.custom_home and args.action not in ("plan", "apply"):
@@ -1094,6 +1251,10 @@ def main():
         parser.error("--home-on-boot requires --custom-home")
     if args.disable_auto_power_sync and args.action not in ("plan", "apply"):
         parser.error("--disable-auto-power-sync is only used with plan or apply")
+    if (args.hide_store or args.hide_browser) and args.action not in ("plan", "apply"):
+        parser.error("--hide-store and --hide-browser are only used with plan or apply")
+    if args.idle_off is not None and args.action not in ("plan", "apply"):
+        parser.error("--idle-off is only used with plan or apply")
     os.umask(0o077)
     with SSH(args.host, args.identity, args.known_hosts) as remote:
         device = Device(remote)
@@ -1107,6 +1268,9 @@ def main():
                 custom_home=args.custom_home,
                 disable_auto_power_sync=args.disable_auto_power_sync,
                 home_on_boot=args.home_on_boot,
+                hide_store=args.hide_store,
+                hide_browser=args.hide_browser,
+                idle_off=args.idle_off,
             )
             for change in changes:
                 print("PLAN:", change["label"])

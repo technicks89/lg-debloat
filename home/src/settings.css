@@ -4,8 +4,10 @@
   --settings-pill-shadow: 0 2px 6px #0000001a, inset 0 1px 1px white;
   position: relative;
   max-width: 100rem;
-  margin-inline: auto;
-  padding-block: 3.5rem 2.2rem;
+  margin-left: auto;
+  margin-right: auto;
+  padding-top: 3.5rem;
+  padding-bottom: 2.2rem;
 }
 .settings-layout {
   display: grid;
@@ -106,7 +108,8 @@
   gap: 1.75rem;
 }
 .settings-description {
-  padding-inline: 1.45rem;
+  padding-left: 1.45rem;
+  padding-right: 1.45rem;
   color: var(--soft);
   font-size: 1.05rem;
   line-height: 1.5;
@@ -220,7 +223,8 @@
 }
 .settings-page .location-message {
   margin: 0;
-  padding-inline: 1.45rem;
+  padding-left: 1.45rem;
+  padding-right: 1.45rem;
   font-size: 1rem;
 }
 .settings-page .wallpaper-options {
@@ -231,10 +235,16 @@
   gap: 0.75rem;
   border-radius: 1rem;
 }
+/* 16:9 from padding (percentages follow the width): aspect-ratio needs Chromium 88. */
 .settings-page .wallpaper-thumbnail {
-  height: auto;
-  aspect-ratio: 16/9;
+  height: 0;
+  padding-top: 56.25%;
   border-radius: 1rem;
+}
+.settings-page .wallpaper-thumbnail > img {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 .settings-page .wallpaper-option:focus {
   outline: none;
@@ -247,7 +257,8 @@
 }
 .settings-page .wallpaper-option > span:not(.wallpaper-thumbnail) {
   margin: 0;
-  padding-inline: 0.25rem;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
   font-size: 1.15rem;
   font-weight: 500;
   line-height: 1.4;
@@ -312,7 +323,8 @@
   }
   .settings-sidebar-item {
     gap: 0.25rem;
-    padding-inline: 0.85rem;
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
     font-size: 1rem;
   }
   .settings-sidebar-item > span {

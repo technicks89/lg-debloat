@@ -99,6 +99,11 @@ python3 lg-debloat.py plan --host tv --profile minimal
 python3 lg-debloat.py apply --host tv --profile minimal --dry-run
 ```
 
+`minimal` also hides Music, Photo & Video, User Guide, Quick Help, Sports Alert, Room to Room
+Share, Art Gallery and Home Dashboard, plus voice-assistant linking tiles. On webOS 5 the remote's
+Input button opens Home Dashboard; switch inputs from custom Home or by HDMI-CEC instead. The LG
+Content Store and Web Browser stay visible unless you add `--hide-store` and/or `--hide-browser`.
+
 ### Optional: custom Home
 
 Custom Home is a full launcher built from [Luma](https://github.com/ecklf/lg-luma) 1.1.1: your installed apps with favorites you can reorder or hide, an app library, connected inputs, a clock, optional weather and a choice of wallpapers. Preview it with the cleanup:
@@ -112,6 +117,19 @@ Apply builds the app on this computer from `home/`, which needs Node.js 22 or ne
 Short-press Home opens custom Home; hold Home for at least 1.5 seconds to open LG Home. The existing LG Home stays installed. Add `--home-on-boot` to also open custom Home once, about 25 seconds after a full boot (not after waking from standby).
 
 The script refuses an unfamiliar key-filter chain, an existing custom Home or boot hook, or the earlier lg-debloat 0.2 Home (`org.example.minimalhome`): restore that with its original journal first. It recognizes the webOS 5 chain that includes a hotel-mode filter, and places custom Home after it. The long-press fallback is model-dependent.
+
+Custom Home keeps its own list of LG extras out of its app library, so they stay out of custom Home even where LG Home brings them back (see section 4). webOS deletes custom Home's saved settings (favorites, wallpaper, weather location, layout) when the app is removed, so Home also keeps a root-only copy in `/var/lib/lg-debloat-home-preferences.json` and reads it back after a restore and reinstall. Restore leaves that file in place for this reason; delete it to start from defaults. It can hold an Immich share link, so treat it as private.
+
+### Optional: turn off when not in use
+
+```sh
+python3 lg-debloat.py plan --host tv --profile none --idle-off
+python3 lg-debloat.py apply --host tv --profile none --idle-off --state private/idle-state.json
+```
+
+The TV goes to standby after 15 minutes (or `--idle-off MINUTES`, 1 to 1440) with no remote or button press while nothing is playing. A notice appears one minute before; any button cancels it. Playing means: an HDMI input, Live TV, Screen Share or AirPlay is in front; the app in front is playing media; any audio is playing; or the screen is already off. A device on HDMI therefore keeps the TV on while it sends a picture. When it sleeps, LG's own "No signal" auto-off takes over (plan warns if that is disabled). The countdown restarts when playback stops.
+
+With custom Home installed, change the time in Home → Settings → General → Turn off when not in use (Off, 15 or 30 minutes, 1, 2 or 4 hours). Otherwise write the minutes (0 = off) to `/var/lib/lg-debloat-idle-minutes`. A small shell script (`tv/idle/idle-off.sh`) runs from a Homebrew boot hook; restore stops it and removes it. `--profile none` with its own `--state` keeps it in a separate journal, so it can be added or removed without touching the rest of the setup.
 
 ## 3. Apply
 
@@ -131,7 +149,7 @@ Keep `private/universal-state.json`: the script records original values before c
 python3 lg-debloat.py status --host tv
 ```
 
-Test Plex, YouTube, Settings, the inputs you use and both Home-button actions (if custom Home was installed). Reboot when ready, then run status again. Some preload policies are runtime-only and may reset on reboot. Firmware can also restore hidden apps at boot. If status reports DRIFT for changes that are back at their original values, re-apply them without touching the journal:
+Test Plex, YouTube, Settings, the inputs you use and both Home-button actions (if custom Home was installed). Reboot when ready, then run status again. Some preload policies are runtime-only and may reset on reboot. Firmware can also restore hidden apps at boot. On webOS 5.6 (tested on the reference TV) the app manager rewrites its block list at every boot and only reads it then, so hidden apps return to LG Home after each reboot and `reapply` cannot hide them again until the next boot resets it. Custom Home still leaves them out. If status reports DRIFT for changes that are back at their original values, re-apply them without touching the journal:
 
 ```sh
 python3 lg-debloat.py reapply --host tv --dry-run
@@ -155,6 +173,10 @@ The journal is retained after restore. Use a new `--state` path for a later appl
 | Option | Purpose |
 | --- | --- |
 | `--dry-run` | Preview apply, reapply or restore without changes. |
+| `--hide-store` | Also hide LG Content Store. LG-store apps can no longer be installed or updated; Homebrew Channel apps are unaffected. |
+| `--hide-browser` | Also hide the Web Browser. Sign-in pages that open it stop working. |
+| `--idle-off [MINUTES]` | Turn the TV off after MINUTES (default 15) without remote use while nothing plays. See "Optional: turn off when not in use". |
+| `--profile none` | Plan only the options named on the command line (no default hiding, preloads or settings), e.g. to keep `--idle-off` in its own journal. |
 | `--keep APP_ID` | Preserve the selected app's visibility/preload policy; repeat as needed. |
 | `--state private/other-tv.json` | Separate journals for different TVs or runs; use the same path for status/restore. |
 | `--identity PATH`, `--known-hosts PATH` | Use explicit SSH key and trusted-host files. |

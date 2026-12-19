@@ -25,7 +25,8 @@ import { Navigation } from './components/navigation';
 import { defaultFavorites, orderApps } from './catalog';
 import { isTV, launchApp, loadInventory, platformBack, systemLuna } from './bridge';
 import { moveFocus, type Direction } from './navigation';
-import { loadPreferences, savePreferences } from './storage';
+import { hasStoredPreferences, loadPreferences, savePreferences } from './storage';
+import { readBackup, writeBackup } from './backup';
 import { useSlideshow } from './use-slideshow';
 import { moveFavorite } from './favorites';
 import { visibleInputs } from './inputs';
@@ -59,6 +60,30 @@ const focusFirstApp = () =>
 
 export function App() {
   const [preferences, setPreferences] = useState(loadPreferences);
+  // After a reinstall the web storage is empty: take the settings back from the TV-side
+  // copy. Backups wait until this check is done, so defaults never overwrite that copy.
+  const [restoring, setRestoring] = useState(() => isTV() && !hasStoredPreferences());
+  useEffect(() => {
+    if (!restoring) return;
+    readBackup()
+      .then((saved) => saved && setPreferences(saved))
+      .catch(() => undefined)
+      .finally(() => setRestoring(false));
+  }, [restoring]);
+  const lastBackup = useRef('');
+  useEffect(() => {
+    if (restoring) return;
+    const timer = setTimeout(() => {
+      const snapshot = JSON.stringify(preferences);
+      if (snapshot === lastBackup.current) return;
+      writeBackup(preferences)
+        .then(() => {
+          lastBackup.current = snapshot;
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [preferences, restoring]);
   return (
     <LanguageProvider language={preferences.language}>
       <Launcher preferences={preferences} setPreferences={setPreferences} />

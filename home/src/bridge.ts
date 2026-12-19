@@ -166,3 +166,23 @@ export function platformBack(): void {
   const system = window.PalmSystem ?? window.webOSSystem;
   system?.platformBack?.();
 }
+
+// Run a short root shell command through the elevated Homebrew exec service and
+// return its output. Callers pass fixed commands with validated values only.
+export async function rootShell(command: string, limit = 4096): Promise<string> {
+  const guarded = `if [ "$(id -u)" = "0" ]; then\n${command}\nelse printf '%s\\n' 'not root' >&2; fi`;
+  const envelope = await nativeCall('luna://org.webosbrew.hbchannel.service/exec', {
+    command: guarded,
+  });
+  if (
+    [envelope.returnCode, envelope.exitCode].some(
+      (code) => code !== undefined && code !== 0 && code !== '0',
+    ) ||
+    envelope.error ||
+    envelope.stderrString
+  )
+    throw new Error('Homebrew Channel could not run this action. Check its root status.');
+  if (typeof envelope.stdoutString !== 'string') return '';
+  if (envelope.stdoutString.length > limit) throw new Error('The TV returned too much data.');
+  return envelope.stdoutString;
+}

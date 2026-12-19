@@ -9,6 +9,19 @@
   "stateOn": { "en": "On", "de": "Ein", "zh": "开" },
   "stateOff": { "en": "Off", "de": "Aus", "zh": "关" },
   "stateAuto": { "en": "Auto", "de": "Automatisch", "zh": "自动" },
+  "idleOff": {
+    "en": "Turn off when not in use",
+    "de": "Bei Nichtbenutzung ausschalten",
+    "zh": "闲置时关闭电视"
+  },
+  "idleOffHint": {
+    "en": "Only while nothing is playing",
+    "de": "Nur wenn nichts wiedergegeben wird",
+    "zh": "仅在没有播放内容时"
+  },
+  "idleMinutes": { "en": "{count} minutes", "de": "{count} Minuten", "zh": "{count} 分钟" },
+  "idleOneHour": { "en": "1 hour", "de": "1 Stunde", "zh": "1 小时" },
+  "idleHours": { "en": "{count} hours", "de": "{count} Stunden", "zh": "{count} 小时" },
   "inputAlways": { "en": "Always show", "de": "Immer anzeigen", "zh": "始终显示" },
   "inputNever": { "en": "Never show", "de": "Nie anzeigen", "zh": "从不显示" },
   "inputWhenConnected": {

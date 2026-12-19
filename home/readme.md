@@ -111,8 +111,15 @@ Home itself does not need to be elevated.
 
 ## Compatibility and privacy
 
-- Targets webOS 24–26 / Chromium 108+. Graphics are packaged at 1920 × 1080 and scale for desktop
-  preview. Older webOS versions are unverified.
+- Runs on webOS 5 (Chromium 68) and newer; the reference TV is webOS 5.6. The build lowers syntax to
+  Chromium 68 and fails if `app.js` does not parse as ES2019; `src/polyfills.ts` adds the few newer
+  built-ins the app uses. Desktop browser tests run on a modern Chromium, so check layout and
+  behavior on a TV too. The packaged CSP lists `file:` next to `'self'`: Chromium 68 does not match
+  `'self'` to `file://` apps and would otherwise block every script and stylesheet. Graphics are
+  packaged at 1920 × 1080, the webOS app plane on 4K models too, and scale for desktop preview.
+- If Home fails to start, `boot-error.js` replaces the blank screen with an error and the
+  hold-Home hint. Launching with `{"debug": true}` in the launch parameters adds a diagnostic
+  overlay.
 - App/input discovery uses Homebrew Channel's elevated `exec` service. Fixed inventory commands
   read only app and physical-input lists.
 - App launches use the public application manager API with the `application.launcher` and
@@ -137,13 +144,13 @@ pnpm dev
 Open **http://127.0.0.1:5173**. The browser preview uses sample apps and inputs; TV actions show a
 preview message. On a TV, Home loads the actual inventory.
 
-| Command | Does |
-| --- | --- |
-| `pnpm check` | ESLint and TypeScript |
-| `pnpm test` | Unit tests |
-| `pnpm test:browser` | Playwright tests (run `pnpm exec playwright install chromium` once) |
-| `pnpm run package` | Checks, builds `dist/app/`, and packages `dist/io.github.technicks89.home_<version>_all.ipk` with `dist/sha256sums` |
-| `pnpm run deploy --device tv` | Package, then install and launch with a registered `ares-setup-device` profile |
+| Command                       | Does                                                                                                                |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`                  | ESLint and TypeScript                                                                                               |
+| `pnpm test`                   | Unit tests                                                                                                          |
+| `pnpm test:browser`           | Playwright tests (run `pnpm exec playwright install chromium` once)                                                 |
+| `pnpm run package`            | Checks, builds `dist/app/`, and packages `dist/io.github.technicks89.home_<version>_all.ipk` with `dist/sha256sums` |
+| `pnpm run deploy --device tv` | Package, then install and launch with a registered `ares-setup-device` profile                                      |
 
 Toolchain: esbuild, ESLint, Prettier, TypeScript, sharp and Playwright. Do not add Rust-built
 tools (Vite, oxlint, oxfmt, Rolldown, Lightning CSS, SWC, Biome, Rspack); see

@@ -36,11 +36,30 @@ class Remote:
             m.LG_UPDATE_SETTING: False,
         }
         self.flag = False
+        self.extra_apps = []
+        self.idle_script = None
+        self.idle_hook = None
+        self.idle_minutes = None
         self.writes = []
         self.fail_setting = False
 
     def list_blocks(self):
         return [p for p in self.files if p != m.PRELOAD_FILE]
+
+    def read_idle_script(self):
+        return self.idle_script
+
+    def write_idle_script(self, value, minutes=m.IDLE_DEFAULT):
+        self.writes.append("idle-script")
+        self.idle_script = value
+        self.idle_minutes = None if value is None else minutes
+
+    def read_idle_hook(self):
+        return self.idle_hook
+
+    def write_idle_hook(self, target):
+        self.writes.append("idle-hook")
+        self.idle_hook = target
 
     def read_file(self, path):
         return copy.deepcopy(self.files.get(path))
@@ -63,6 +82,7 @@ class Remote:
                         "youtube.leanback.v4",
                         "com.webos.app.fullhome",
                     ]
+                    + self.extra_apps
                 ],
             }
         if method == "getPreloadPolicy":
@@ -370,6 +390,71 @@ class Universal(unittest.TestCase):
         self.assertEqual(r.writes, ["remove"])
         self.assertIsNone(r.home_version)
 
+    def test_idle_off_is_journaled_started_and_removed_hook_first(self):
+        r = Remote()
+        device = m.Device(r)
+        changes, notes = m.plan(device, idle_off=30)
+        idle = [c for c in changes if c["kind"].startswith("idle-")]
+        self.assertEqual([c["kind"] for c in idle], ["idle-script", "idle-boot"])
+        self.assertEqual(idle[0]["minutes"], 30)
+        self.assertIn(m.IDLE_HOOK, idle[0]["after"])
+        self.assertEqual(idle[1]["after"], m.IDLE_SCRIPT)
+        self.assertTrue(any("30 minutes" in note for note in notes))
+        self.assertFalse(r.writes)
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "state.json"
+            state = m.apply(device, idle, journal, "fixture")
+            self.assertEqual(r.writes, ["idle-script", "idle-hook"])
+            self.assertEqual(r.idle_minutes, 30)
+            with self.assertRaisesRegex(m.Failure, "boot hook before its script"):
+                device.write(idle[0], None)
+            m.restore(device, state, journal)
+            self.assertEqual(r.writes[2:], ["idle-hook", "idle-script"])
+            self.assertIsNone(r.idle_hook)
+            self.assertIsNone(r.idle_minutes)
+
+    def test_profile_none_plans_only_named_options(self):
+        r = Remote()
+        changes, _ = m.plan(m.Device(r), profile="none", idle_off=15)
+        self.assertEqual([c["kind"] for c in changes], ["idle-script", "idle-boot"])
+        self.assertEqual(m.plan(m.Device(r), profile="none")[0], [])
+        hidden, _ = self.hidden_by(r, profile="none", hide_browser=True)
+        self.assertEqual(hidden, {"com.webos.app.browser"})
+        self.assertFalse(r.writes)
+
+    def test_idle_off_refuses_existing_files_and_bad_minutes(self):
+        r = Remote()
+        r.idle_hook = "/somewhere/else.sh"
+        with self.assertRaisesRegex(m.Failure, "already exists"):
+            m.plan(m.Device(r), idle_off=15)
+        r.idle_hook, r.idle_script = None, "#!/bin/sh\n"
+        with self.assertRaisesRegex(m.Failure, "already exists"):
+            m.plan(m.Device(r), idle_off=15)
+        with self.assertRaisesRegex(m.Failure, "1 to 1440"):
+            m.plan(m.Device(Remote()), idle_off=0)
+        m.plan(m.Device(r))  # Without the flag, existing files are not ours to check.
+        self.assertFalse(r.writes)
+
+    def test_idle_off_warns_when_no_signal_auto_off_is_disabled(self):
+        r = Remote()
+        r.settings[("time", "noSignalAutoOff")] = "off"
+        _, notes = m.plan(m.Device(r), idle_off=15)
+        self.assertTrue(any("No signal" in note for note in notes))
+        r.settings[("time", "noSignalAutoOff")] = "on"
+        _, notes = m.plan(m.Device(r), idle_off=15)
+        self.assertFalse(any("No signal" in note for note in notes))
+
+    def test_idle_off_only_with_plan_or_apply(self):
+        from contextlib import redirect_stderr
+        import io
+        from unittest.mock import patch
+
+        argv = ["lg-debloat.py", "status", "--host", "tv", "--idle-off", "20"]
+        with patch.object(m.sys, "argv", argv), redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(SystemExit):
+                m.main()
+        self.assertIn("--idle-off is only used with plan or apply", err.getvalue())
+
     def test_home_on_boot_requires_custom_home(self):
         from contextlib import redirect_stderr
         import io
@@ -512,6 +597,35 @@ class Universal(unittest.TestCase):
             m.Device(r), keep=["com.webos.app.adapp", "com.webos.app.browser"]
         )
         self.assertFalse(any(c["kind"] in ["file", "preload"] for c in changes))
+
+    def hidden_by(self, remote, **options):
+        changes, notes = m.plan(m.Device(remote), **options)
+        hide = [c for c in changes if c["kind"] == "file"]
+        if not hide:
+            return set(), notes
+        key = list(hide[0]["after"])[0]
+        return set(hide[0]["after"][key]) - set(hide[0]["before"][key]), notes
+
+    def test_store_and_browser_hidden_only_on_request(self):
+        r = Remote()
+        r.extra_apps = ["com.webos.app.discovery", "com.webos.app.homeconnect"]
+        hidden, _ = self.hidden_by(r, profile="minimal")
+        self.assertIn("com.webos.app.homeconnect", hidden)
+        self.assertNotIn("com.webos.app.discovery", hidden)
+        self.assertNotIn("com.webos.app.browser", hidden)
+        hidden, notes = self.hidden_by(r, profile="minimal", hide_store=True, hide_browser=True)
+        self.assertTrue({"com.webos.app.discovery", "com.webos.app.browser"} <= hidden)
+        self.assertTrue(any("Content Store" in n for n in notes))
+        self.assertTrue(any("Input button" in n for n in notes))
+        # --keep still wins over an opt-in.
+        hidden, _ = self.hidden_by(r, hide_browser=True, keep=["com.webos.app.browser"])
+        self.assertNotIn("com.webos.app.browser", hidden)
+
+    def test_conservative_profile_leaves_minimal_extras(self):
+        r = Remote()
+        r.extra_apps = ["com.webos.app.homeconnect", "com.webos.app.igallery"]
+        hidden, _ = self.hidden_by(r)
+        self.assertFalse(hidden & {"com.webos.app.homeconnect", "com.webos.app.igallery"})
 
     def test_round_trip_and_immutable_backup(self):
         r = Remote()

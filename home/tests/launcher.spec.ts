@@ -959,8 +959,14 @@ async function installMockTV(
         __calls: { uri: string; payload: any }[];
         __devices: typeof devices;
         __inputFailure: boolean;
+        __idle?: number | null;
+        __backup?: string | null;
       };
       w.__calls = [];
+      // Idle power-off watcher: absent unless a test sets __idle first.
+      w.__idle = w.__idle ?? null;
+      // TV-side settings backup file: absent unless a test sets __backup first.
+      w.__backup = w.__backup ?? null;
       w.__devices = devices;
       w.__inputFailure = false;
       w.PalmSystem = { identifier: 'io.github.technicks89.home' };
@@ -984,7 +990,21 @@ async function installMockTV(
                 errorCode: -1,
                 errorText: 'Denied method call "exec" for category "/"',
               };
-            else
+            else if (payload.command.includes('lg-debloat-home-preferences')) {
+              const written = /printf '%s' '([A-Za-z0-9+/=]*)' \| base64 -d/.exec(payload.command);
+              if (written)
+                w.__backup = new TextDecoder().decode(
+                  Uint8Array.from(atob(written[1]), (c) => c.charCodeAt(0)),
+                );
+              response = { returnValue: true, stdoutString: written ? '' : (w.__backup ?? '') };
+            } else if (payload.command.includes('lg-debloat-idle')) {
+              const written = /printf '%s\\n' (\d+) >/.exec(payload.command);
+              if (written && w.__idle !== null) w.__idle = Number(written[1]);
+              response = {
+                returnValue: true,
+                stdoutString: written ? '' : w.__idle === null ? 'absent\n' : `${w.__idle}\n`,
+              };
+            } else
               response = {
                 returnValue: true,
                 stdoutString: JSON.stringify(
@@ -1051,6 +1071,93 @@ test('a TV uses its real inventory and launches TV settings separately from Home
   await expect(settingsPage.getByRole('button', { name: 'TV settings', exact: true })).toHaveCount(
     0,
   );
+});
+
+test('idle power-off appears only when lg-debloat installed it and writes the chosen time', async ({
+  page,
+}) => {
+  await installMockTV(page, false);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Refresh apps & inputs' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Turn off when not in use/ })).toHaveCount(0);
+
+  await page.addInitScript(() => {
+    (window as any).__idle = 15;
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const row = page.getByRole('button', { name: /Turn off when not in use/ });
+  await expect(row).toContainText('15 minutes');
+  await page.locator('[data-focusable="setting-language"]').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Enter');
+  const options = page.getByRole('listbox', { name: 'Turn off when not in use' });
+  await expect(options.getByRole('option')).toHaveText([
+    'Off',
+    '15 minutes',
+    '30 minutes',
+    '1 hour',
+    '2 hours',
+    '4 hours',
+  ]);
+  await expect(options.getByRole('option', { name: '15 minutes' })).toBeFocused();
+  await options.getByRole('option', { name: '1 hour' }).click();
+  await expect(row).toContainText('1 hour');
+  await expect(row).toBeFocused();
+  await expect.poll(() => page.evaluate(() => (window as any).__idle)).toBe(60);
+});
+
+test('settings come back from the TV-side backup after a reinstall and later changes are backed up', async ({
+  page,
+}) => {
+  const saved = {
+    version: 1,
+    favorites: ['com.example.real'],
+    wallpaper: 'midnight',
+    clock24: true,
+  };
+  await page.addInitScript((backup) => {
+    (window as any).__backup = backup;
+  }, JSON.stringify(saved));
+  await installMockTV(page, false);
+  await page.goto('/');
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const stored = JSON.parse(localStorage.getItem('luma.preferences.v1') ?? '{}');
+        return [stored.wallpaper, stored.clock24];
+      }),
+    )
+    .toEqual(['midnight', true]);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('switch', { name: /Reduced motion/ }).click();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse((window as any).__backup).reducedMotion), {
+      timeout: 8000,
+    })
+    .toBe(true);
+  const backup = await page.evaluate(() => JSON.parse((window as any).__backup));
+  expect(backup.wallpaper).toBe('midnight');
+  expect(backup.favorites).toEqual(['com.example.real']);
+});
+
+test('defaults never overwrite the backup while it is being read', async ({ page }) => {
+  await installMockTV(page, false);
+  await page.goto('/');
+  // With no backup and no stored settings, the first backup is the defaults, written after the check.
+  await expect
+    .poll(() => page.evaluate(() => (window as any).__backup), { timeout: 10000 })
+    .not.toBeNull();
+  const backup = await page.evaluate(() => (window as any).__backup);
+  expect(JSON.parse(backup).version).toBe(1);
+  const calls = await page.evaluate(() =>
+    (window as any).__calls
+      .filter((call: any) => String(call.payload.command ?? '').includes('home-preferences'))
+      .map((call: any) => (call.payload.command.includes('base64 -d') ? 'write' : 'read')),
+  );
+  expect(calls).toEqual(['read', 'write']);
 });
 
 test('TV inventory failure is actionable and never becomes a pretend desktop inventory', async ({

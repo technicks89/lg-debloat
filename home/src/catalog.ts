@@ -4,6 +4,35 @@ import appinfo from '../appinfo.json';
 // This Home, the earlier lg-debloat Home and Luma: never list a launcher inside itself.
 const HIDDEN_HOMES = new Set([appinfo.id, 'org.example.minimalhome', 'com.luma.launcher']);
 
+// LG's bundled extras, voice-assistant linking, demo and advertising apps. They are never shown in
+// this Home (library, favorites or recent). lg-debloat also hides them from LG's Home where the
+// firmware allows, but on webOS 5 LG's own list resets at every boot, so this Home filters too.
+// They stay reachable from LG Home (hold Home) for anyone who needs one.
+export const LG_EXTRAS = new Set([
+  'amazon.alexa.view',
+  'amazon.alexapr',
+  'com.webos.app.adapp',
+  'com.webos.app.amazon-echo',
+  'com.webos.app.brandshop',
+  'com.webos.app.browser',
+  'com.webos.app.cheeringtv',
+  'com.webos.app.discovery',
+  'com.webos.app.google-home',
+  'com.webos.app.googleassistant',
+  'com.webos.app.homeconnect',
+  'com.webos.app.igallery',
+  'com.webos.app.music',
+  'com.webos.app.photovideo',
+  'com.webos.app.roomconnect',
+  'com.webos.app.self-diagnosis',
+  'com.webos.app.sportsteamsettings',
+  'com.webos.app.store-demo',
+  'com.webos.app.sync-demo',
+  'com.webos.app.tips',
+  'com.webos.app.tvuserguide',
+  'google.assistant',
+]);
+
 const identities: { match: RegExp; brand: string; category: Category }[] = [
   {
     match: /(?:com\.webos\.app\.livetv|live[\s._-]*tv|lg[\s._-]*channels?)/i,
@@ -69,6 +98,9 @@ export function normalizeApps(raw: unknown): TVApp[] {
       // Internal services, input stubs and this Home itself aren't applications to put in the library.
       if (
         HIDDEN_HOMES.has(entry.id) ||
+        LG_EXTRAS.has(entry.id) ||
+        // LG's sample apps (webOS 5 ships one marked visible, with no title).
+        entry.id.startsWith('com.webos.exampleapp.') ||
         entry.id === 'com.webos.app.home' ||
         entry.id.startsWith('com.webos.app.hdmi') ||
         entry.id.startsWith('com.webos.app.externalinput.')
@@ -119,7 +151,14 @@ export function normalizeInputs(raw: unknown): TVInput[] {
         title,
         port,
         kind,
-        connected: typeof entry.connected === 'boolean' ? entry.connected : null,
+        // webOS 5 can report an unplugged port as connected (it keeps ports it has
+        // seen); hdmiPlugIn is the cable detection LG's own input list uses.
+        connected:
+          typeof entry.hdmiPlugIn === 'boolean'
+            ? entry.hdmiPlugIn
+            : typeof entry.connected === 'boolean'
+              ? entry.connected
+              : null,
       } as TVInput,
     ];
   });
