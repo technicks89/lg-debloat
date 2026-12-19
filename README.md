@@ -131,6 +131,21 @@ The TV goes to standby after 15 minutes (or `--idle-off MINUTES`, 1 to 1440) wit
 
 With custom Home installed, change the time in Home → Settings → General → Turn off when not in use (Off, 15 or 30 minutes, 1, 2 or 4 hours). Otherwise write the minutes (0 = off) to `/var/lib/lg-debloat-idle-minutes`. A small shell script (`tv/idle/idle-off.sh`) runs from a Homebrew boot hook; restore stops it and removes it. `--profile none` with its own `--state` keeps it in a separate journal, so it can be added or removed without touching the rest of the setup.
 
+### Optional: phone and computer companion
+
+```sh
+python3 lg-debloat.py plan --host tv --profile none --companion
+python3 lg-debloat.py apply --host tv --profile none --companion --state private/companion-state.json
+```
+
+This serves a small page from the TV at `http://<TV IP address>:8686`: a remote (arrows, OK, Back, Home, volume, play and pause), a touchpad for the TV's pointer, typing into the TV's text fields, a live preview of the screen, and Turn TV off. It is for your local network only and needs no internet:
+
+- It answers only private and link-local addresses, and only when the page is opened by the TV's IP address, so a web page elsewhere cannot reach it through your browser.
+- Each phone or computer pairs once with a 6-digit code that the TV shows for two minutes (five tries). Paired devices are listed on the page and can be removed there.
+- The first time it starts, the TV asks once to allow remote control: press Allow. Its pairing request is written for this project and asks only for the controls the page uses.
+
+The server is plain Node.js on the TV's own Node (`tv/companion/`), started from a Homebrew boot hook. Restore stops it and removes the folder, including its pairings. Firewall rules that let your devices reach the TV need TCP port 8686.
+
 ## 3. Apply
 
 Review the plan, then apply using the **same options**. For the default profile:
@@ -176,6 +191,7 @@ The journal is retained after restore. Use a new `--state` path for a later appl
 | `--hide-store` | Also hide LG Content Store. LG-store apps can no longer be installed or updated; Homebrew Channel apps are unaffected. |
 | `--hide-browser` | Also hide the Web Browser. Sign-in pages that open it stop working. |
 | `--idle-off [MINUTES]` | Turn the TV off after MINUTES (default 15) without remote use while nothing plays. See "Optional: turn off when not in use". |
+| `--companion` | Serve the local-network phone and computer companion on port 8686. See "Optional: phone and computer companion". |
 | `--profile none` | Plan only the options named on the command line (no default hiding, preloads or settings), e.g. to keep `--idle-off` in its own journal. |
 | `--keep APP_ID` | Preserve the selected app's visibility/preload policy; repeat as needed. |
 | `--state private/other-tv.json` | Separate journals for different TVs or runs; use the same path for status/restore. |

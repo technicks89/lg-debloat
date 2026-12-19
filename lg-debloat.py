@@ -32,6 +32,33 @@ IDLE_SCRIPT = "/var/lib/lg-debloat-idle-off.sh"
 IDLE_HOOK = "/var/lib/webosbrew/init.d/66-lg-debloat-idle"
 IDLE_CONFIG = "/var/lib/lg-debloat-idle-minutes"
 IDLE_DEFAULT = 15
+COMPANION_DIR = "/var/lib/lg-debloat-companion"
+COMPANION_HOOK = "/var/lib/webosbrew/init.d/67-lg-debloat-companion"
+COMPANION_SCRIPT = COMPANION_DIR + "/companion.sh"
+COMPANION_PORT = 8686
+# Pairings and the remote-control key: written by the server, never journaled.
+COMPANION_STATE = "state.json"
+COMPANION_PATH = re.compile(r"[a-z0-9][a-z0-9.-]*(/[a-z0-9][a-z0-9.-]*)*")
+# Node 8 on the TV reads and writes the companion folder as {relative path: text}.
+COMPANION_READ_JS = (
+    "var fs=require('fs'),path=require('path'),d=%s,out={};"
+    "function walk(rel){fs.readdirSync(path.join(d,rel)).sort().forEach(function(n){"
+    "var r=rel?rel+'/'+n:n,p=path.join(d,r),st=fs.lstatSync(p);"
+    "if(st.isSymbolicLink())throw new Error('link in companion folder');"
+    "if(st.isDirectory())walk(r);else if(r!==%s)out[r]=fs.readFileSync(p,'utf8');});}"
+    "walk('');process.stdout.write(JSON.stringify(out));"
+)
+COMPANION_WRITE_JS = (
+    "var fs=require('fs'),path=require('path'),d=%s,t=d+'.new',chunks=[];"
+    "process.stdin.on('data',function(c){chunks.push(c);});"
+    "process.stdin.on('end',function(){var files=JSON.parse(Buffer.concat(chunks).toString());"
+    "fs.mkdirSync(t,493);Object.keys(files).forEach(function(r){"
+    "if(!/^[a-z0-9][a-z0-9.-]*(\\/[a-z0-9][a-z0-9.-]*)*$/.test(r))throw new Error('bad path');"
+    "var p=path.join(t,r);r.split('/').slice(0,-1).reduce(function(a,b){"
+    "a=path.join(a,b);if(!fs.existsSync(a))fs.mkdirSync(a,493);return a;},t);"
+    "fs.writeFileSync(p,files[r],{mode:/\\.sh$/.test(r)?493:420});});"
+    "fs.renameSync(t,d);});"
+)
 
 PROTECTED = {
     STOCK_HOME_ID,
@@ -475,6 +502,59 @@ class SSH:
                 'test ! -e "$h"; test ! -L "$h"; ln -s "$t" "$h"; sh "$t" start'
             )
 
+    def read_companion(self):
+        result = self.run(
+            f'set -eu; d={COMPANION_DIR}; test ! -L "$d"; if [ -e "$d" ]; then '
+            "printf 'dir\\n'; /usr/bin/node -e "
+            + shlex.quote(
+                COMPANION_READ_JS % (json.dumps(COMPANION_DIR), json.dumps(COMPANION_STATE))
+            )
+            + "; fi"
+        )
+        if not result:
+            return None
+        return json.loads(result.removeprefix("dir\n"))
+
+    def write_companion(self, files):
+        if files is None:
+            # Pairings go too: a restored TV keeps nothing of the companion.
+            self.run(f'set -eu; test ! -e {COMPANION_HOOK}; rm -rf {COMPANION_DIR}')
+            return
+        for name in files:
+            if not COMPANION_PATH.fullmatch(name) or name == COMPANION_STATE:
+                raise Failure("Unexpected companion file name: " + name)
+        self.run(
+            f'set -eu; d={COMPANION_DIR}; test ! -e "$d"; test ! -L "$d"; rm -rf "$d.new"; '
+            "/usr/bin/node -e "
+            + shlex.quote(COMPANION_WRITE_JS % json.dumps(COMPANION_DIR)),
+            json.dumps(files),
+        )
+
+    def read_companion_hook(self):
+        result = self.run(
+            f'set -eu; h={COMPANION_HOOK}; if [ -L "$h" ]; then printf "link\\n"; '
+            'readlink "$h"; elif [ -e "$h" ]; then printf "other\\n"; fi'
+        ).strip()
+        if not result:
+            return None
+        kind, _, target = result.partition("\n")
+        if kind != "link" or not target:
+            raise Failure(COMPANION_HOOK + " exists and is not a boot-hook link")
+        return target
+
+    def write_companion_hook(self, target):
+        if target is None:
+            self.run(
+                f'set -eu; h={COMPANION_HOOK}; test -L "$h"; rm -f "$h"; '
+                f"if [ -f {COMPANION_SCRIPT} ]; then sh {COMPANION_SCRIPT} stop; fi"
+            )
+        else:
+            self.run(
+                f"set -eu; h={COMPANION_HOOK}; t={shlex.quote(target)}; "
+                'test -f "$t"; mkdir -p "$(dirname "$h")"; '
+                'test ! -e "$h"; test ! -L "$h"; ln -s "$t" "$h"; sh "$t" start'
+            )
+
     def read_file(self, path):
         path = validated_path(path)
         raw = self.run(
@@ -610,6 +690,10 @@ class Device:
             return self.remote.read_idle_script()
         if kind == "idle-boot":
             return self.remote.read_idle_hook()
+        if kind == "companion-files":
+            return self.remote.read_companion()
+        if kind == "companion-boot":
+            return self.remote.read_companion_hook()
         raise Failure("Unknown operation kind")
 
     def write(self, change, value):
@@ -649,6 +733,14 @@ class Device:
             return
         if kind == "idle-boot":
             self.remote.write_idle_hook(value)
+            return
+        if kind == "companion-files":
+            if value is None and self.remote.read_companion_hook() is not None:
+                raise Failure("Remove the companion boot hook before its files")
+            self.remote.write_companion(value)
+            return
+        if kind == "companion-boot":
+            self.remote.write_companion_hook(value)
             return
         if kind == "setting":
             uri = "com.webos.settingsservice/setSystemSettings"
@@ -793,6 +885,47 @@ def plan_idle(device, minutes):
     ]
 
 
+def companion_files():
+    """The companion folder from the checkout, as {relative path: text}."""
+    root = checkout_path() / "tv" / "companion"
+    if not (root / "server.js").is_file():
+        raise Failure("--companion requires the full lg-debloat repository checkout")
+    files = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_file():
+            name = path.relative_to(root).as_posix()
+            if not COMPANION_PATH.fullmatch(name) or name == COMPANION_STATE:
+                raise Failure("Unexpected file in tv/companion: " + name)
+            files[name] = path.read_text()
+    if COMPANION_HOOK not in files.get("companion.sh", "") or str(COMPANION_PORT) not in files[
+        "server.js"
+    ]:
+        raise Failure("Unexpected companion files")
+    return files
+
+
+def plan_companion(device):
+    if device.remote.read_companion_hook() is not None:
+        raise Failure(COMPANION_HOOK + " already exists; no changes made")
+    if device.remote.read_companion() is not None:
+        raise Failure(COMPANION_DIR + " already exists; no changes made")
+    files = companion_files()
+    return [
+        dict(
+            kind="companion-files",
+            before=None,
+            after=files,
+            label=f"Install the phone and computer companion ({len(files)} files)",
+        ),
+        dict(
+            kind="companion-boot",
+            before=None,
+            after=COMPANION_SCRIPT,
+            label=f"Start the companion on port {COMPANION_PORT} now and at every boot",
+        ),
+    ]
+
+
 def home_build_command(home):
     """The pinned pnpm: from PATH when it is that version, else through npx."""
     manager = json.loads((home / "package.json").read_text()).get("packageManager")
@@ -856,9 +989,17 @@ def plan(
     hide_store=False,
     hide_browser=False,
     idle_off=None,
+    companion=False,
 ):
     apps = device.apps()
     changes, notes = [], []
+    if companion:
+        changes.extend(plan_companion(device))
+        notes.append(
+            f"Open http://<TV IP address>:{COMPANION_PORT} on a phone or computer on your"
+            " local network and pair it with the code the TV shows. Only local addresses"
+            " are answered; the first use asks once on the TV to allow remote control."
+        )
     if idle_off is not None:
         changes.extend(plan_idle(device, idle_off))
         notes.append(
@@ -1243,6 +1384,11 @@ def main():
         help=f"Turn the TV off after MINUTES (default {IDLE_DEFAULT}) without remote use"
         " while nothing plays",
     )
+    parser.add_argument(
+        "--companion",
+        action="store_true",
+        help=f"Serve a local-network remote, typing and screen-preview page on port {COMPANION_PORT}",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if args.custom_home and args.action not in ("plan", "apply"):
@@ -1255,6 +1401,8 @@ def main():
         parser.error("--hide-store and --hide-browser are only used with plan or apply")
     if args.idle_off is not None and args.action not in ("plan", "apply"):
         parser.error("--idle-off is only used with plan or apply")
+    if args.companion and args.action not in ("plan", "apply"):
+        parser.error("--companion is only used with plan or apply")
     os.umask(0o077)
     with SSH(args.host, args.identity, args.known_hosts) as remote:
         device = Device(remote)
@@ -1271,6 +1419,7 @@ def main():
                 hide_store=args.hide_store,
                 hide_browser=args.hide_browser,
                 idle_off=args.idle_off,
+                companion=args.companion,
             )
             for change in changes:
                 print("PLAN:", change["label"])

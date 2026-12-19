@@ -40,6 +40,8 @@ class Remote:
         self.idle_script = None
         self.idle_hook = None
         self.idle_minutes = None
+        self.companion = None
+        self.companion_hook = None
         self.writes = []
         self.fail_setting = False
 
@@ -60,6 +62,20 @@ class Remote:
     def write_idle_hook(self, target):
         self.writes.append("idle-hook")
         self.idle_hook = target
+
+    def read_companion(self):
+        return copy.deepcopy(self.companion)
+
+    def write_companion(self, files):
+        self.writes.append("companion-files")
+        self.companion = copy.deepcopy(files)
+
+    def read_companion_hook(self):
+        return self.companion_hook
+
+    def write_companion_hook(self, target):
+        self.writes.append("companion-hook")
+        self.companion_hook = target
 
     def read_file(self, path):
         return copy.deepcopy(self.files.get(path))
@@ -433,6 +449,39 @@ class Universal(unittest.TestCase):
         with self.assertRaisesRegex(m.Failure, "1 to 1440"):
             m.plan(m.Device(Remote()), idle_off=0)
         m.plan(m.Device(r))  # Without the flag, existing files are not ours to check.
+        self.assertFalse(r.writes)
+
+    def test_companion_is_journaled_started_and_removed_hook_first(self):
+        r = Remote()
+        device = m.Device(r)
+        changes, notes = m.plan(device, profile="none", companion=True)
+        self.assertEqual([c["kind"] for c in changes], ["companion-files", "companion-boot"])
+        files = changes[0]["after"]
+        self.assertIn("server.js", files)
+        self.assertIn("page/index.html", files)
+        self.assertNotIn(m.COMPANION_STATE, files)
+        self.assertEqual(changes[1]["after"], m.COMPANION_SCRIPT)
+        self.assertTrue(any(str(m.COMPANION_PORT) in note for note in notes))
+        self.assertFalse(r.writes)
+        with tempfile.TemporaryDirectory() as directory:
+            journal = Path(directory) / "state.json"
+            state = m.apply(device, changes, journal, "fixture")
+            self.assertEqual(r.writes, ["companion-files", "companion-hook"])
+            with self.assertRaisesRegex(m.Failure, "boot hook before its files"):
+                device.write(changes[0], None)
+            m.restore(device, state, journal)
+            self.assertEqual(r.writes[2:], ["companion-hook", "companion-files"])
+            self.assertIsNone(r.companion)
+            self.assertIsNone(r.companion_hook)
+
+    def test_companion_refuses_existing_install(self):
+        r = Remote()
+        r.companion_hook = "/somewhere/else.sh"
+        with self.assertRaisesRegex(m.Failure, "already exists"):
+            m.plan(m.Device(r), companion=True)
+        r.companion_hook, r.companion = None, {"server.js": ""}
+        with self.assertRaisesRegex(m.Failure, "already exists"):
+            m.plan(m.Device(r), companion=True)
         self.assertFalse(r.writes)
 
     def test_idle_off_warns_when_no_signal_auto_off_is_disabled(self):

@@ -6,6 +6,8 @@ find tv tools home/tv requirements.sh -name '*.sh' -exec shellcheck {} +
 find tv tools home/tv requirements.sh -name '*.sh' -exec shfmt -d {} +
 node --check tv/home/home-keyfilter.js
 node tests/home.test.cjs
+for script in tv/companion/*.js tv/companion/page/app.js; do node --check "$script"; done
+node --test tests/companion.test.cjs
 python3 lg-debloat.py --help >/dev/null
 python3 -m unittest discover -s tests -p 'test_*.py'
 python3 tools/privacy-check.py

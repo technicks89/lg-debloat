@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>TV remote</title>
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <h1>TV remote</h1>
+      <p id="status" class="status" role="status">Connecting…</p>
+    </header>
+
+    <main>
+      <section id="pair" class="card" hidden aria-labelledby="pair-title">
+        <h2 id="pair-title">Pair this device</h2>
+        <p>
+          This page controls the TV from this network only. Anyone on the network who sees a
+          pairing code on the TV can pair, so use it on a network you trust.
+        </p>
+        <form id="pair-form" autocomplete="off">
+          <label for="pair-name">Name for this device</label>
+          <input id="pair-name" maxlength="40" placeholder="Phone" />
+          <button type="button" id="pair-start" class="primary">Show a code on the TV</button>
+          <label for="pair-code">Code shown on the TV</label>
+          <input id="pair-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" />
+          <button type="submit" class="primary">Pair</button>
+        </form>
+        <p id="pair-message" class="message" role="alert"></p>
+      </section>
+
+      <section id="remote" hidden aria-label="Remote">
+        <div class="card preview">
+          <div class="preview-frame">
+            <img id="screen" alt="TV screen" hidden />
+            <p id="screen-off" class="screen-off">Preview is off</p>
+          </div>
+          <button type="button" id="preview-toggle" aria-pressed="false">Show TV screen</button>
+        </div>
+
+        <div class="card pad" aria-label="Navigation">
+          <button type="button" class="key up" data-button="UP" aria-label="Up">▲</button>
+          <button type="button" class="key left" data-button="LEFT" aria-label="Left">◀</button>
+          <button type="button" class="key ok" data-button="ENTER">OK</button>
+          <button type="button" class="key right" data-button="RIGHT" aria-label="Right">▶</button>
+          <button type="button" class="key down" data-button="DOWN" aria-label="Down">▼</button>
+          <button type="button" class="key back" data-button="BACK">Back</button>
+          <button type="button" class="key home" data-button="HOME">Home</button>
+        </div>
+
+        <div class="card row" aria-label="Volume and playback">
+          <button type="button" data-button="VOLUMEDOWN" aria-label="Volume down">Vol −</button>
+          <button type="button" data-button="MUTE">Mute</button>
+          <button type="button" data-button="VOLUMEUP" aria-label="Volume up">Vol +</button>
+          <button type="button" data-button="PLAY" aria-label="Play">▶︎</button>
+          <button type="button" data-button="PAUSE" aria-label="Pause">❚❚</button>
+        </div>
+
+        <div class="card">
+          <h2>Touchpad</h2>
+          <div id="touchpad" class="touchpad" role="application" aria-label="Touchpad: drag to move the pointer, tap to click"></div>
+        </div>
+
+        <form id="type-form" class="card" autocomplete="off">
+          <h2>Type on the TV</h2>
+          <label for="type-text">Select a text field on the TV first.</label>
+          <input id="type-text" maxlength="500" placeholder="Search text" />
+          <div class="row">
+            <button type="submit" class="primary">Send</button>
+            <button type="button" id="type-delete">⌫</button>
+            <button type="button" id="type-enter">Enter</button>
+          </div>
+        </form>
+
+        <details class="card">
+          <summary>Devices and power</summary>
+          <ul id="devices" class="devices"></ul>
+          <div class="row">
+            <button type="button" id="forget">Forget this device</button>
+            <button type="button" id="power-off" class="danger">Turn TV off</button>
+          </div>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>

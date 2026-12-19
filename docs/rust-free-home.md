@@ -56,16 +56,26 @@ the same license, with credits kept in `home/assets.md`.
    render correctly after the webOS 5 fixes below. Still to do: Layout show/hide and reorder, the
    slideshow, and Immich (with CORS) on the reference TV. USB/local-file photos remain a stage 5
    concern.
-5. **Phone/computer companion.** A webOS JavaScript service serving the pairing page, remote
-   control, TV preview, wallpaper upload and tile editor on the home network. Pairing and a
-   trusted-network warning as in Luma. The live preview needs a screen capture method that works
+5. **Phone/computer companion (local network only).** A service on the TV serving the pairing
+   page, remote control, TV preview, wallpaper upload and tile editor to phones and computers on
+   the home network. Pairing and a trusted-network warning as in Luma. Local only: it answers only
+   private-address clients (10/8, 172.16/12, 192.168/16, link-local), sends no traffic to the
+   internet, and bundles every asset (no CDNs, web fonts or analytics). The live preview needs a screen capture method that works
    without Rust: verified on webOS 5.6. `luna://com.webos.service.capture/executeOneShot`
    (`{"path","method":"DISPLAY","format":"PNG","width","height"}`, root) writes a PNG of the
    app plane at 1280x720 or 1920x1080 in about a second.
-6. **Self-update from Settings.** The service downloads this project's release package, verifies
-   its SHA-256 checksum, and installs it through Homebrew. Release feed comes from this repository.
+6. **Updates pushed from the computer.** The TV gets no internet access, so it never downloads
+   updates itself. lg-debloat (or the companion page) sends a release package from the computer,
+   the TV verifies its SHA-256 checksum, and installs it through Homebrew.
 7. **Translations.** Bring the 1.1.1 strings up to Luma's 17 languages, reusing its translation
    data files.
+
+**Local network only.** The TV is meant to reach only the local network, never the internet (it
+runs webOS 5.6, Chromium 68 and kernel 4.4 with updates blocked). Media comes from a local server:
+Jellyfin works fully offline; Plex's TV app normally signs in through plex.tv, so whether it
+works without internet must be tested on the TV. The firewall then needs only TV to media server
+(Jellyfin 8096, Plex 32400) and the companion's clients to TV. Home's weather widget needs the
+internet (Open-Meteo), so it stays off on such a TV; Immich works from a local server.
 
 Each stage ends with lint, typecheck, unit and browser tests, a TV build, and a check on the
 reference TV. Desktop checks alone do not prove TV behavior.
